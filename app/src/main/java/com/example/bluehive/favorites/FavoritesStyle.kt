@@ -100,17 +100,24 @@ internal val filterTabDimensions = ModularButtonDimensions(
     glowWidth          = filterButtonWidth + 14.2.dp,
     glowHeight         = 41.dp,
 )
+/** All Media / Movies / TV Shows: the SAME colours as the home page's Movies /
+ *  TV Shows / Anime tabs (home/HomeStyle.kt RADIO_COLORS; owner, 2026-11-26).
+ *  A copy, not a reference: favorites code may not use the home package
+ *  (checkDetailsBoundaries). Watch History has a third copy
+ *  (sidebarComponents/sidebarhistory.kt BTN_*). Change all three together.
+ *  Was its own navy set: face 192C6F, focus 4C63AC, picked 101628. */
 internal val filterTabColors = ModularButtonColors(
-    mainDefault          = Color(0xFF192C6F),
-    mainToggled          = Color(0xFF101628),
-    mainFocused          = Color(0xFF4C63AC),
-    secondDefault        = Color(0xFF151C3A),
-    secondToggled        = Color(0xFF1B1C34),
-    secondFocused        = Color(0xFF2E325F),
-    textFocused          = Color(0xFFDADADA),
-    textUnfocused        = Color(0xFF868686),
-    textUnfocusedToggled = Color(0xFF343434),
-    textToggledFocus     = Color(0xFFDADADA),
+    mainDefault          = Color(0xFF1660F3),
+    mainFocused          = Color(0xFF5A8EF6),
+    mainToggled          = Color(0xFF141729),
+    secondDefault        = Color(0xFF072E7E),
+    secondFocused        = Color(0xFF093DA6),
+    secondToggled        = Color(0xFF1C1F36),
+    textFocused          = Color.White,
+    textUnfocused        = Color.White,
+    textUnfocusedToggled = Color(0xFF5C607A),
+    textToggled          = Color(0xFF5C607A),
+    textToggledFocus     = Color.White,
 )
 
 // ── Exit Remove Mode: Accept Changes and Undo Changes ────────────────────────

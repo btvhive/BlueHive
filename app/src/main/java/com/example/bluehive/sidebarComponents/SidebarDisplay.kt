@@ -2,6 +2,15 @@ package com.example.bluehive.sidebarComponents
 
 import android.app.Activity
 import android.util.Log
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.unit.em
+import com.example.bluehive.BuildConfig
+import com.example.bluehive.utilities.AppTypography
+import com.example.bluehive.versionLine
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -120,7 +129,7 @@ fun HomeScreenSidebarCompose(
     }
 
     val baseW = 25.5.dp
-    val expandedW = 124.dp
+    val expandedW = PANEL_WIDTH
 
     // Define menu items — NEW ORDER (Movies & TV Shows removed)
     val menuItems = remember {
@@ -327,56 +336,46 @@ fun HomeScreenSidebarCompose(
 
 
 // ─────────────────────────────────────────────────────────────────────────────
-//  The expanded panel: profile header, search field, menu rows
+//  The expanded panel: design #9 "Profile Hero" with #10's groups (owner's
+//  pick, 2026-11-26, docs/mockups/sidebar-designs/sidebar-12-designs.html):
+//  a big round avatar on a colour wash taken from the profile picture, the
+//  search field, the rows under WATCH / MINE / SYSTEM, the version at the
+//  bottom. No counts (the owner's call). Mock-up px = dp (its TV is 960x540).
 // ─────────────────────────────────────────────────────────────────────────────
 
-private val PANEL_SHAPE          = RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp)
-private val PANEL_FILL           = Brush.verticalGradient(listOf(Color(0xFF1A1A1A), Color(0xFF0D0D0D)))
-private val PANEL_EDGE           = Color(0xFF333333)
-/** The selected row: the blue the home panels' select glow is tinted from (PANEL_SELECTED_TINT). */
-private val ROW_HIGHLIGHT        = Brush.horizontalGradient(listOf(Color(0xFF1E3A8A), Color(0xFF2563EB)))
+internal val PANEL_WIDTH         = 190.dp
+private val PANEL_BG             = Color(0xFF0B0D13)
+private val PANEL_EDGE           = Color(0xFF1D2230)
 
-// The profile header: a card (mock-up 5, v642) so it reads as a button before
-// it is focused -- the avatar with a small blue swap badge on its corner, the
-// profile's name and "Switch profile" beside it. Focused, the card takes the
-// rows' blue highlight. A long name shrinks (13 sp down to 8 sp) before it is
-// cut short.
-private val HEADER_TOP           = 8.dp
-private val HEADER_HEIGHT        = 52.dp
-private val HEADER_SIDE          = 5.dp
-private val HEADER_SHAPE         = RoundedCornerShape(8.dp)
-private val HEADER_FILL          = Color(0xFF1F2028)
-private val HEADER_EDGE          = Color(0xFF3A3B46)
-private val HEADER_EDGE_ON       = Color(0xFF60A5FA)
-private val HEADER_AVATAR        = 32.dp
-private val HEADER_AVATAR_SHAPE  = RoundedCornerShape(8.dp)
-private val BADGE_SIZE           = 15.dp
-private val BADGE_BLUE           = Color(0xFF2563EB)
-private val BADGE_RING_ON        = Color(0xFF1E3A8A)    // the highlight's own left end
-private val SWITCH_PROFILE_GREY  = Color(0xFF9A9AA4)
-private val SWITCH_PROFILE_ON_HL = Color(0xFFDBEAFE)    // on the blue highlight
-private val NAME_AUTO_SIZE       = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 13.sp, stepSize = 0.5.sp)
+// The hero: avatar 46 dp in a 3 dp dark gap and a 2 dp ring (white; blue on focus).
+private val HERO_AVATAR          = 46.dp
+private val HERO_GAP             = 3.dp
+private val HERO_RING            = 2.dp
+private val HERO_RING_OFF        = Color.White
+private val HERO_RING_ON         = Color(0xFF60A5FA)
+private val HERO_SUB             = Color(0xFFE5E7EB)
+private val HERO_NAME_SIZE       = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 16.sp, stepSize = 0.5.sp)
+/** No usable picture: the mock-up's own wash. */
+private val HERO_WASH_FALLBACK   = Brush.linearGradient(listOf(Color(0xFFFB923C), Color(0xFFDC2626), Color(0xFF334155)))
 
-// The search field: a rounded bar standing in for the "Search Bar" row.
-private val SEARCH_TOP           = 66.dp
-private val SEARCH_HEIGHT        = 26.dp
-private val SEARCH_SIDE          = 6.dp
-// A little squarer than the keyboard overlay's search box (10 dp): a pill in
-// v547, 10 dp in v548, 7 dp since v549 (owner, 2026-10-31).
-private val SEARCH_SHAPE         = RoundedCornerShape(7.dp)
-private val SEARCH_FILL          = Color(0xFF26262E)
-private val SEARCH_EDGE          = Color(0xFF44444F)
-private val SEARCH_EDGE_ON       = Color(0xFF60A5FA)
+// Search and rows: one focus look -- deep blue with a 1.5 dp light-blue edge.
+private val ROW_FILL_ON          = Color(0xFF1E3A8A)
+private val ROW_EDGE_ON          = Color(0xFF60A5FA)
+private val ROW_TEXT_OFF         = Color(0xFF9AA2B6)
+private val ROW_SHAPE            = RoundedCornerShape(7.dp)
+private val ROW_HEIGHT           = 28.dp
+private val SEARCH_FILL          = Color(0xFF151925)
+private val SEARCH_EDGE          = Color(0xFF262C3D)
 private val SEARCH_HINT          = Color(0xFF9A9AA4)
 
-// The rest of the menu, from Media Catalog down: the old 35 dp step and 28 dp
-// highlight, starting well under the search field -- 28 dp clear of it, so the
-// header and search read as their own group (owner, 2026-10-31; was 8 dp).
-private val ROWS_TOP             = 120.dp
-private val ROW_STEP             = 35.dp
-private val ROW_HEIGHT           = 28.dp
-private val ROW_LABEL_X          = 30.5.dp
-private val ROW_LABEL_OFF        = Color(0xFF888888)
+// The group headings (#10): small, bold, spaced capitals.
+private val HEAD_COLOR           = Color(0xFF5D6680)
+private val GROUP_OF             = mapOf("mediacatalog" to "WATCH", "favorites" to "MY CONTENT", "settings" to "SYSTEM")
+/** Extra room above the 2nd and 3rd groups (owner, 2026-11-26: "like 5px"). */
+private val GROUP_GAP            = 5.dp
+
+private val VERSION_NAME_COLOR   = Color(0xFF9AA2B6)
+private val VERSION_COLOR        = Color(0xFF6B7280)
 
 @Composable
 private fun SidebarExpandedPanel(
@@ -389,74 +388,119 @@ private fun SidebarExpandedPanel(
         modifier = Modifier
             .width(width)
             .fillMaxHeight()
-            .clip(PANEL_SHAPE)
-            .background(PANEL_FILL)
-            .border(1.dp, PANEL_EDGE, PANEL_SHAPE)
+            .background(PANEL_BG)
     ) {
-        SidebarProfileHeader(item = menuItems[0], selected = selectedIndex == 0, profileName = profileName)
-        SidebarSearchField(item = menuItems[1], selected = selectedIndex == 1)
-        for (index in 2..menuItems.lastIndex) {
-            SidebarMenuRow(item = menuItems[index], top = ROWS_TOP + ROW_STEP * (index - 2), selected = index == selectedIndex)
+        Column(Modifier.fillMaxHeight()) {
+            SidebarProfileHero(item = menuItems[0], selected = selectedIndex == 0, profileName = profileName)
+            SidebarSearchField(item = menuItems[1], selected = selectedIndex == 1)
+            Spacer(Modifier.height(4.dp))
+            for (index in 2..menuItems.lastIndex) {
+                GROUP_OF[menuItems[index].id]?.let {
+                    if (index > 2) Spacer(Modifier.height(GROUP_GAP))
+                    SidebarGroupHeading(it)
+                }
+                SidebarMenuRow(item = menuItems[index], selected = index == selectedIndex)
+                Spacer(Modifier.height(2.dp))
+            }
+            Spacer(Modifier.weight(1f))
+            SidebarVersion()
+        }
+        // The panel's right edge.
+        Box(
+            Modifier
+                .align(Alignment.CenterEnd)
+                .width(1.dp)
+                .fillMaxHeight()
+                .background(PANEL_EDGE)
+        )
+    }
+}
+
+/** The profile picture shrunk to 3x3 and drawn stretched: a soft wash of its
+ *  colours, without a blur (old Fire TVs, see animations-need-own-layer). */
+@Composable
+private fun rememberAvatarWash(res: Int): ImageBitmap? {
+    val context = LocalContext.current
+    return remember(res) {
+        try {
+            val opts = BitmapFactory.Options().apply { inSampleSize = 8 }
+            BitmapFactory.decodeResource(context.resources, res, opts)?.let { full ->
+                val tiny = Bitmap.createScaledBitmap(full, 3, 3, true)
+                if (tiny !== full) full.recycle()
+                tiny.asImageBitmap()
+            }
+        } catch (e: Exception) {
+            null
         }
     }
 }
 
 @Composable
-private fun SidebarProfileHeader(item: SidebarMenuItem, selected: Boolean, profileName: String) {
-    Row(
-        modifier = Modifier
-            .offset(y = HEADER_TOP)
-            .padding(horizontal = HEADER_SIDE)
-            .fillMaxWidth()
-            .height(HEADER_HEIGHT)
-            .clip(HEADER_SHAPE)
-            .then(if (selected) Modifier.background(ROW_HIGHLIGHT) else Modifier.background(HEADER_FILL))
-            .border(1.dp, if (selected) HEADER_EDGE_ON else HEADER_EDGE, HEADER_SHAPE)
-            .padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        // The avatar, with the swap badge hanging off its bottom-right corner.
-        Box(Modifier.size(HEADER_AVATAR + 4.dp)) {
+private fun SidebarProfileHero(item: SidebarMenuItem, selected: Boolean, profileName: String) {
+    val wash = rememberAvatarWash(item.iconRes)
+    Box(Modifier.fillMaxWidth()) {
+        if (wash != null) {
             Image(
-                painter            = painterResource(id = item.iconRes),
-                contentDescription = item.label,
-                modifier           = Modifier.size(HEADER_AVATAR).clip(HEADER_AVATAR_SHAPE),
-                contentScale       = ContentScale.Crop,
+                bitmap             = wash,
+                contentDescription = null,
+                contentScale       = ContentScale.FillBounds,
+                filterQuality      = FilterQuality.Low,      // bilinear: the 3x3 becomes a smooth wash
+                modifier           = Modifier.matchParentSize(),
             )
+        } else {
+            Box(Modifier.matchParentSize().background(HERO_WASH_FALLBACK))
+        }
+        // Fades into the panel, so the name sits on dark.
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(PANEL_BG.copy(alpha = 0f), PANEL_BG))))
+
+        Column(Modifier.padding(start = 7.dp, end = 12.dp, top = 9.dp, bottom = 12.dp)) {
+            // Ring, dark gap, avatar: 46 + 2 x (3 + 2) = 56 dp.
             Box(
                 modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(BADGE_SIZE)
+                    .size(HERO_AVATAR + (HERO_GAP + HERO_RING) * 2)
                     .clip(CircleShape)
-                    .background(BADGE_BLUE)
-                    .border(1.5.dp, if (selected) BADGE_RING_ON else HEADER_FILL, CircleShape),
-                contentAlignment = Alignment.Center,
+                    .background(if (selected) HERO_RING_ON else HERO_RING_OFF)
+                    .padding(HERO_RING)
+                    .clip(CircleShape)
+                    .background(PANEL_BG)
+                    .padding(HERO_GAP),
             ) {
                 Image(
-                    painter            = painterResource(id = R.drawable.ic_swap_arrows),
-                    contentDescription = null,
-                    colorFilter        = ColorFilter.tint(Color.White),
-                    modifier           = Modifier.size(8.dp),
+                    painter            = painterResource(id = item.iconRes),
+                    contentDescription = item.label,
+                    modifier           = Modifier.size(HERO_AVATAR).clip(CircleShape),
+                    contentScale       = ContentScale.Crop,
                 )
             }
-        }
-        Spacer(Modifier.width(5.dp))
-        Column {
-            // A long name steps down to fit the card (13 sp to 8 sp) before
-            // the ellipsis cuts it.
-            BasicText(
-                text     = profileName.ifBlank { item.label },
-                style    = TextStyle(color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                autoSize = NAME_AUTO_SIZE,
-            )
-            Text(
-                text     = "Switch profile",
-                color    = if (selected) SWITCH_PROFILE_ON_HL else SWITCH_PROFILE_GREY,
-                fontSize = 9.sp,
-                maxLines = 1,
-            )
+            Spacer(Modifier.height(1.dp))
+            Column(Modifier.padding(start = 5.dp)) {
+                BasicText(
+                    text     = profileName.ifBlank { item.label },
+                    style    = TextStyle(color = Color.White, fontSize = 16.sp, fontFamily = AppTypography.interBold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    autoSize = HERO_NAME_SIZE,
+                )
+                Spacer(Modifier.height(2.dp))
+                // Focused, "Switch profile" becomes a blue chip: the row look.
+                Text(
+                    text       = "Switch profile",
+                    color      = if (selected) Color.White else HERO_SUB,
+                    fontSize   = 9.5.sp,
+                    fontFamily = if (selected) AppTypography.interSemiBold else AppTypography.interRegular,
+                    maxLines   = 1,
+                    // Same size either way, so nothing below moves on focus;
+                    // unfocused, the text lines up with the name.
+                    modifier   = if (selected) Modifier
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(ROW_FILL_ON)
+                        .border(1.dp, ROW_EDGE_ON, RoundedCornerShape(5.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                    else Modifier
+                        .offset(x = (-6).dp)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
         }
     }
 }
@@ -465,68 +509,104 @@ private fun SidebarProfileHeader(item: SidebarMenuItem, selected: Boolean, profi
 private fun SidebarSearchField(item: SidebarMenuItem, selected: Boolean) {
     Row(
         modifier = Modifier
-            .offset(y = SEARCH_TOP)
-            .padding(horizontal = SEARCH_SIDE)
+            .padding(start = 7.dp, end = 7.dp, top = 10.dp)
             .fillMaxWidth()
-            .height(SEARCH_HEIGHT)
-            .clip(SEARCH_SHAPE)
-            .then(if (selected) Modifier.background(ROW_HIGHLIGHT) else Modifier.background(SEARCH_FILL))
-            .border(if (selected) 1.5.dp else 1.dp, if (selected) SEARCH_EDGE_ON else SEARCH_EDGE, SEARCH_SHAPE)
-            .padding(horizontal = 9.dp),
+            .height(27.dp)
+            .clip(ROW_SHAPE)
+            .background(if (selected) ROW_FILL_ON else SEARCH_FILL)
+            .border(if (selected) 1.5.dp else 1.dp, if (selected) ROW_EDGE_ON else SEARCH_EDGE, ROW_SHAPE)
+            .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Image(
             painter            = painterResource(id = item.iconRes),
             contentDescription = item.label,
-            modifier           = Modifier.size(12.dp).graphicsLayer { alpha = if (selected) 1f else 0.7f },
+            modifier           = Modifier.size(13.dp).graphicsLayer { alpha = if (selected) 1f else 0.7f },
             contentScale       = ContentScale.Fit,
         )
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(7.dp))
         Text(
-            text     = "Search titles\u2026",
-            color    = if (selected) Color.White else SEARCH_HINT,
-            fontSize = 10.sp,
-            maxLines = 1,
+            text       = "Search titles…",
+            color      = if (selected) Color.White else SEARCH_HINT,
+            fontSize   = 10.5.sp,
+            fontFamily = AppTypography.interRegular,
+            maxLines   = 1,
         )
     }
 }
 
 @Composable
-private fun SidebarMenuRow(item: SidebarMenuItem, top: Dp, selected: Boolean) {
-    Box(
+private fun SidebarGroupHeading(text: String) {
+    Text(
+        text          = text,
+        color         = HEAD_COLOR,
+        fontSize      = 8.5.sp,
+        fontFamily    = AppTypography.interBold,
+        letterSpacing = 0.16.em,
+        maxLines      = 1,
+        modifier      = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 3.dp),
+    )
+}
+
+@Composable
+private fun SidebarMenuRow(item: SidebarMenuItem, selected: Boolean) {
+    Row(
         modifier = Modifier
-            .offset(y = top)
+            .padding(horizontal = 6.dp)
             .fillMaxWidth()
             .height(ROW_HEIGHT)
-            .then(if (selected) Modifier.background(ROW_HIGHLIGHT) else Modifier)
+            .clip(ROW_SHAPE)
+            .then(
+                if (selected) Modifier.background(ROW_FILL_ON).border(1.5.dp, ROW_EDGE_ON, ROW_SHAPE)
+                else Modifier
+            )
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Image(
             painter            = painterResource(id = item.iconRes),
             contentDescription = item.label,
+            // No tint: some icons are coloured tiles (Reboot), which a tint
+            // flattens into a blank square (seen on the Fire Stick, v685).
             modifier           = Modifier
-                .align(Alignment.CenterStart)
-                .offset(x = 5.dp + item.customXOffset, y = item.customIconYOffset)
+                .offset(x = item.customXOffset, y = item.customIconYOffset)
                 .size(15.dp)
-                .graphicsLayer { alpha = if (selected) 1f else 0.4f },
+                .graphicsLayer { alpha = if (selected) 1f else 0.6f },
             contentScale       = ContentScale.Fit,
         )
+        Spacer(Modifier.width(9.dp))
         Text(
             text       = item.label,
-            color      = if (selected) Color.White else ROW_LABEL_OFF,
-            fontSize   = if (selected) 13.sp else 11.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-            modifier   = Modifier
-                .align(Alignment.CenterStart)
-                .offset(x = ROW_LABEL_X)
-                .graphicsLayer {
-                    scaleX = if (selected) 1.05f else 1f
-                    scaleY = if (selected) 1.05f else 1f
-                }
+            color      = if (selected) Color.White else ROW_TEXT_OFF,
+            fontSize   = 11.5.sp,
+            fontFamily = if (selected) AppTypography.interSemiBold else AppTypography.interRegular,
+            maxLines   = 1,
         )
     }
 }
 
-/** The collapsed rail's icons: the avatar and one icon per row, 35 dp apart. */
+/** "BlueHive" and "Version 684 · Nov 25, 2026" (the profile screen's line). */
+@Composable
+private fun SidebarVersion() {
+    Column(Modifier.padding(start = 16.dp, bottom = 14.dp)) {
+        Text(
+            text       = "BlueHive",
+            color      = VERSION_NAME_COLOR,
+            fontSize   = 10.sp,
+            fontFamily = AppTypography.interSemiBold,
+            maxLines   = 1,
+        )
+        Text(
+            text       = versionLine(BuildConfig.VERSION_NAME, BuildConfig.BUILD_DATE),
+            color      = VERSION_COLOR,
+            fontSize   = 9.sp,
+            fontFamily = AppTypography.interRegular,
+            maxLines   = 1,
+        )
+    }
+}
+
+/** The collapsed rail's icons: the avatar (round, white ring, as #9) and one icon per row, 35 dp apart. */
 @Composable
 private fun SidebarRailIcons(menuItems: List<SidebarMenuItem>, width: Dp) {
     Box(
@@ -537,17 +617,27 @@ private fun SidebarRailIcons(menuItems: List<SidebarMenuItem>, width: Dp) {
     ) {
         menuItems.forEachIndexed { index, item ->
             val yOffset = (index * 35).dp
-            Image(
-                painter            = painterResource(id = item.iconRes),
-                contentDescription = item.label,
-                modifier           = Modifier
-                    .offset(x = 5.dp + item.customXOffset, y = yOffset + item.customIconYOffset)
-                    .size(
-                        width  = if (item.id == "profiles") SIDEBAR_AVATAR_WIDTH else 15.dp,
-                        height = if (item.id == "profiles") SIDEBAR_AVATAR_HEIGHT else 15.dp,
-                    ),
-                contentScale       = ContentScale.Fit,
-            )
+            if (item.id == "profiles") {
+                Image(
+                    painter            = painterResource(id = item.iconRes),
+                    contentDescription = item.label,
+                    modifier           = Modifier
+                        .offset(x = 5.dp + item.customXOffset, y = yOffset + item.customIconYOffset)
+                        .size(SIDEBAR_AVATAR_WIDTH, SIDEBAR_AVATAR_HEIGHT)
+                        .clip(CircleShape)
+                        .border(1.5.dp, Color.White, CircleShape),
+                    contentScale       = ContentScale.Crop,
+                )
+            } else {
+                Image(
+                    painter            = painterResource(id = item.iconRes),
+                    contentDescription = item.label,
+                    modifier           = Modifier
+                        .offset(x = 5.dp + item.customXOffset, y = yOffset + item.customIconYOffset)
+                        .size(15.dp),
+                    contentScale       = ContentScale.Fit,
+                )
+            }
         }
     }
 }

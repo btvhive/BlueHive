@@ -448,16 +448,21 @@ private val GENRES_LIST = listOf(
 )
 private val SORT_OPTIONS = listOf("Newest", "Oldest", "A–Z", "Z–A", "By Release Date")
 
-private val BTN_MAIN_DEFAULT   = Color(0xFF192C6F)
-private val BTN_MAIN_FOCUSED   = Color(0xFF4C63AC)
-private val BTN_MAIN_TOGGLED   = Color(0xFF101628)
-private val BTN_SECOND_DEFAULT = Color(0xFF151C3A)
-private val BTN_SECOND_FOCUSED = Color(0xFF2E325F)
-private val BTN_SECOND_TOGGLED = Color(0xFF1B1C34)
-private val BTN_TEXT_UNFOCUSED = Color(0xFF868686)
-private val BTN_TEXT_FOCUSED   = Color(0xFFDADADA)
-private val BTN_TEXT_UNFOCUSED_TOGGLED = Color(0xFF343434)
-private val BTN_TEXT_TOGGLED_FOCUS     = Color(0xFFDADADA)
+// All Media / Movies / TV Shows: the SAME colours as the home page's Movies /
+// TV Shows / Anime tabs (home/HomeStyle.kt RADIO_COLORS) and the Favorites
+// page's (favorites/FavoritesStyle.kt filterTabColors); owner, 2026-11-26.
+// Copies, so change all three together. Was a navy set: 192C6F / 4C63AC / 101628.
+private val BTN_MAIN_DEFAULT   = Color(0xFF1660F3)
+private val BTN_MAIN_FOCUSED   = Color(0xFF5A8EF6)
+private val BTN_MAIN_TOGGLED   = Color(0xFF141729)
+private val BTN_SECOND_DEFAULT = Color(0xFF072E7E)
+private val BTN_SECOND_FOCUSED = Color(0xFF093DA6)
+private val BTN_SECOND_TOGGLED = Color(0xFF1C1F36)
+private val BTN_TEXT_UNFOCUSED = Color.White
+private val BTN_TEXT_FOCUSED   = Color.White
+private val BTN_TEXT_UNFOCUSED_TOGGLED = Color(0xFF5C607A)
+private val BTN_TEXT_TOGGLED           = Color(0xFF5C607A)
+private val BTN_TEXT_TOGGLED_FOCUS     = Color.White
 
 
 @Composable
@@ -1398,6 +1403,7 @@ fun HistoryScreen(profileId: Int = -1, refreshTrigger: Int = 0) {
                     textFocused          = BTN_TEXT_FOCUSED,
                     textUnfocused        = BTN_TEXT_UNFOCUSED,
                     textUnfocusedToggled = BTN_TEXT_UNFOCUSED_TOGGLED,
+                    textToggled          = BTN_TEXT_TOGGLED,
                     textToggledFocus     = BTN_TEXT_TOGGLED_FOCUS,
                 ),
                 glowConfig      = ModularButtonGlowConfig(
@@ -1479,6 +1485,7 @@ fun HistoryScreen(profileId: Int = -1, refreshTrigger: Int = 0) {
                     textFocused          = BTN_TEXT_FOCUSED,
                     textUnfocused        = BTN_TEXT_UNFOCUSED,
                     textUnfocusedToggled = BTN_TEXT_UNFOCUSED_TOGGLED,
+                    textToggled          = BTN_TEXT_TOGGLED,
                     textToggledFocus     = BTN_TEXT_TOGGLED_FOCUS,
                 ),
                 glowConfig      = ModularButtonGlowConfig(
@@ -1557,6 +1564,7 @@ fun HistoryScreen(profileId: Int = -1, refreshTrigger: Int = 0) {
                     textFocused          = BTN_TEXT_FOCUSED,
                     textUnfocused        = BTN_TEXT_UNFOCUSED,
                     textUnfocusedToggled = BTN_TEXT_UNFOCUSED_TOGGLED,
+                    textToggled          = BTN_TEXT_TOGGLED,
                     textToggledFocus     = BTN_TEXT_TOGGLED_FOCUS,
                 ),
                 glowConfig      = ModularButtonGlowConfig(

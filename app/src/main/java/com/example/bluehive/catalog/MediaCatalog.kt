@@ -98,6 +98,14 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -242,9 +250,13 @@ private fun genreForTab(genre: String, mediaType: String): String {
 }
 
 private val SORT_OPTIONS = listOf("Most Popular", "By Release Date", "A–Z", "Z–A", "Highest Rated", "Lowest Rated")
+// What the catalog opens on, for Movies and TV Shows alike (owner, 2026-11-26).
+private const val DEFAULT_SORT = "Highest Rated"
 // Single years from 2000 up, then the 1990s, 1980s and 1970s (2026-11-23; the
 // owner: "the most it should go back to is 1970s"). The list used to stop at 1999.
-private val YEAR_OPTIONS: List<String> = listOf("Assorted") +
+/** No year filter. Was "Assorted" (2026-11-26: the owner's design A says "Any year"). */
+private const val ANY_YEAR = "Any year"
+private val YEAR_OPTIONS: List<String> = listOf(ANY_YEAR) +
     (2026 downTo 2000).map { it.toString() } +
     listOf("1990s", "1980s", "1970s")
 
@@ -256,17 +268,30 @@ private fun decadeRange(option: String): Pair<Int, Int>? = when {
 }
 
 // ── Control bar layout (shared by screen + preview) ───────────────────────────
-// AFTER
-private val CONTROLS_ROW_Y      = 70.dp
+// Design A (owner's pick 2026-11-26, docs/mockups/catalog-header): ONE row --
+// search, Movies | TV Shows side by side (as on Favorites / Watch History),
+// Sort, Year -- and the genres as a row of chips under it instead of a Genre
+// dropdown. Mock-up px = dp (its TV is 960x540). No summary line (owner).
+private val CONTROLS_ROW_Y      = 65.dp   // header up 5 dp (2026-11-26)
 private val SEARCH_BAR_X        = 55.dp
-private val FILTER_DROPDOWN_X   = 125.dp + 180.dp
-private val SORT_DROPDOWN_X     = 125.dp + 180.dp + 170.dp
-private val YEAR_DROPDOWN_X     = 125.dp + 180.dp + 170.dp + 150.dp
+private val SEARCH_BAR_W        = 196.dp
+private val MEDIA_TYPE_BUTTON_W = 84.dp
+private val MEDIA_TYPE_BUTTON_X = 263.dp
+/** The 3D buttons sit 10 dp above the dropdowns' y so the faces line up (as Favorites). */
+private val MEDIA_TYPE_BUTTON_Y = CONTROLS_ROW_Y - 10.dp
+private val MEDIA_TYPE_SPACING_X = MEDIA_TYPE_BUTTON_W + 6.dp
+private val SORT_DROPDOWN_X     = MEDIA_TYPE_BUTTON_X + MEDIA_TYPE_SPACING_X * 2 + 16.dp
+private val SORT_DROPDOWN_W     = 150.dp
+private val YEAR_DROPDOWN_X     = SORT_DROPDOWN_X + SORT_DROPDOWN_W + 8.dp
+private val YEAR_DROPDOWN_W     = 120.dp
 
-private val MEDIA_TYPE_BUTTON_X = 815.dp
-private val MEDIA_TYPE_BUTTON_Y = 18.dp
-private val MEDIA_TYPE_BUTTON_W = 90.dp
-private val MEDIA_TYPE_SPACING_Y = 40.dp
+// The genre chips row.
+private val CHIPS_Y             = 99.dp    // 24 dp tapes + 6 dp padding: same centre line (117) as before
+private val CHIPS_W             = 824.dp       // to x 879; the "›" hint sits after it
+private val CHIP_HEIGHT         = 22.dp
+private val CHIP_FILL           = Color(0xFF151925)
+private val CHIP_EDGE           = Color(0xFF262C3D)
+private const val ALL_GENRES_LABEL = "All genres"
 
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -286,9 +311,10 @@ fun MediaCatalogScreen(profileId: Int = -1) {
     // ── Layout config ─────────────────────────────────────────────────────────
     val cardsPerRow           = 7
     val cardHorizontalSpacing = 8.dp
-    val rowSpacing            = 12.dp
-    val gridOffsetY           = 118.dp
-    val gridHeight            = 430.dp
+    val rowSpacing            = 0.dp     // card padding alone gives a ~20 dp row gap, same as the columns; third row peeks in
+    // Under the genre chips (design A): was 118 / 430; the bottom stays at 548.
+    val gridOffsetY           = 143.dp
+    val gridHeight            = 405.dp
     val navigationCooldownMs  = 80L
 
     // ── Header config ─────────────────────────────────────────────────────────
@@ -296,7 +322,7 @@ fun MediaCatalogScreen(profileId: Int = -1) {
     val headerFontSize = 29f
     val headerOpacity  = 0.95f
     val headerOffsetX  = 55.dp
-    val headerOffsetY  = 23.dp
+    val headerOffsetY  = 18.dp
 
 
     // ── Virtualized data state ────────────────────────────────────────────────
@@ -323,8 +349,8 @@ fun MediaCatalogScreen(profileId: Int = -1) {
 
     // ── Filter / sort state ───────────────────────────────────────────────────
     var selectedGenre by remember { mutableStateOf(ASSORTED_OPTION) }
-    var selectedSort by remember { mutableStateOf("Most Popular") }
-    var selectedYear      by remember { mutableStateOf("Assorted") }
+    var selectedSort by remember { mutableStateOf(DEFAULT_SORT) }
+    var selectedYear      by remember { mutableStateOf(ANY_YEAR) }
     var selectedMediaType by remember { mutableStateOf("movie") }
 
     var isAnyDropdownExpanded by remember { mutableStateOf(false) }
@@ -339,12 +365,20 @@ fun MediaCatalogScreen(profileId: Int = -1) {
     var hadSearchKeyboard    by remember { mutableStateOf(false) }
 
     // ── Focus requesters — control bar ────────────────────────────────────────
-    val filterDropdownFocus = remember { FocusRequester() }
     val sortDropdownFocus   = remember { FocusRequester() }
     val yearDropdownFocus   = remember { FocusRequester() }
     val searchBarFocus      = remember { FocusRequester() }
     val moviesFocus         = remember { FocusRequester() }
     val tvShowsFocus        = remember { FocusRequester() }
+    // One per genre chip of the current tab.
+    val chipFocus = remember(selectedMediaType) {
+        genreOptionsFor(selectedMediaType).associateWith { FocusRequester() }
+    }
+    /** Focus the picked genre's chip (else the first); false if none is laid out yet. */
+    fun focusSelectedChip(): Boolean {
+        val fr = chipFocus[selectedGenre] ?: chipFocus.values.firstOrNull() ?: return false
+        return try { fr.requestFocus(); true } catch (e: IllegalStateException) { false }
+    }
 
     // Closing the search keyboard hands the focus back to the search bar.
     LaunchedEffect(showSearchKeyboard) {
@@ -380,8 +414,8 @@ fun MediaCatalogScreen(profileId: Int = -1) {
             isNavigating = false
             loadError = null
             selectedGenre = ASSORTED_OPTION
-            selectedSort = "Most Popular"
-            selectedYear = "Assorted"
+            selectedSort = DEFAULT_SORT
+            selectedYear = ANY_YEAR
             selectedMediaType = "movie"
             isAnyDropdownExpanded = false
             suppressNextHover = false
@@ -717,16 +751,20 @@ fun MediaCatalogScreen(profileId: Int = -1) {
     }
 
     // ── Shared button colors ──────────────────────────────────────────────────
-    val mainDefault          = Color(0xFF192C6F)
-    val mainFocused          = Color(0xFF4C63AC)
-    val mainToggled          = Color(0xFF101628)
-    val secondDefault        = Color(0xFF151C3A)
-    val secondFocused        = Color(0xFF2E325F)
-    val secondToggled        = Color(0xFF1B1C34)
-    val textUnfocused        = Color(0xFF868686)
-    val textFocused          = Color(0xFFDADADA)
-    val textUnfocusedToggled = Color(0xFF343434)
-    val textToggledFocus     = Color(0xFFDADADA)
+    // Movies / TV Shows: the SAME colours as the home page's Movies / TV Shows /
+    // Anime tabs (home/HomeStyle.kt RADIO_COLORS), Favorites and Watch History;
+    // owner, 2026-11-26. Copies: change all of them together. Was a navy set:
+    // 192C6F / 4C63AC / 101628.
+    val mainDefault          = Color(0xFF1660F3)
+    val mainFocused          = Color(0xFF5A8EF6)
+    val mainToggled          = Color(0xFF141729)
+    val secondDefault        = Color(0xFF072E7E)
+    val secondFocused        = Color(0xFF093DA6)
+    val secondToggled        = Color(0xFF1C1F36)
+    val textUnfocused        = Color.White
+    val textFocused          = Color.White
+    val textUnfocusedToggled = Color(0xFF5C607A)
+    val textToggledFocus     = Color.White
     val gridAlpha by remember { derivedStateOf { if (isAnyDropdownExpanded) 0.08f else 1f } }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -767,7 +805,7 @@ fun MediaCatalogScreen(profileId: Int = -1) {
 
 
 
-        // ── Control bar — intercepts DirectionDown into grid ─────────────────
+        // ── Control bar — DirectionDown goes to the genre chips ──────────────
         Box(
             modifier = Modifier
                 .align(Alignment.TopStart)
@@ -777,70 +815,13 @@ fun MediaCatalogScreen(profileId: Int = -1) {
                 .onPreviewKeyEvent { event ->
                     if (event.type == KeyEventType.KeyDown &&
                         event.key == Key.DirectionDown &&
-                        !isAnyDropdownExpanded &&
-                        totalCount > 0
+                        !isAnyDropdownExpanded
                     ) {
-                        coroutineScope.launch {
-                            val target = if (focusedAbsIndex >= 0) focusedAbsIndex else 0
-                            if (target == 0) gridState.scrollToItem(0)
-                            repeat(3) { kotlinx.coroutines.android.awaitFrame() }
-                            focusedAbsIndex = target
-                            gridFocusRequesters[target]?.requestFocus()
-                        }
+                        if (focusSelectedChip()) BlueHiveApplication.playHoverSound()
                         true
                     } else false
                 }
         ) {
-
-            // ── Filter dropdown ───────────────────────────────────────────────────
-            HistoryDropdown(
-                label = "Genre",   // was "Filter" (owner 2026-11-23: "Genre" is clearer)
-                options = genreOptionsFor(selectedMediaType),
-                selectedOption = selectedGenre,
-                onOptionSelected = { selectedGenre = it },
-                buttonWidth = 160.dp,
-                dropdownMaxHeight = 237.dp,
-                externalFocusRequester = filterDropdownFocus,
-                suppressInitialFocusSound = true,
-                onExpandedChanged = { isAnyDropdownExpanded = it },
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .offset(x = FILTER_DROPDOWN_X, y = CONTROLS_ROW_Y)
-                    .zIndex(1f),
-            )
-
-            // ── Sort dropdown ─────────────────────────────────────────────────────
-            HistoryDropdown(
-                label = "Sort",
-                options = SORT_OPTIONS,
-                selectedOption = selectedSort,
-                onOptionSelected = { selectedSort = it },
-                buttonWidth = 140.dp,
-                externalFocusRequester = sortDropdownFocus,
-                onExpandedChanged = { isAnyDropdownExpanded = it },
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .offset(x = SORT_DROPDOWN_X, y = CONTROLS_ROW_Y)
-                    .zIndex(1f),
-            )
-
-
-            // ── Year dropdown ─────────────────────────────────────────────────────
-            HistoryDropdown(
-                label = "Year",
-                options = YEAR_OPTIONS,
-                selectedOption = selectedYear,
-                onOptionSelected = { selectedYear = it },
-                buttonWidth = 130.dp,
-                dropdownMaxHeight = 237.dp,
-                externalFocusRequester = yearDropdownFocus,
-                onExpandedChanged = { isAnyDropdownExpanded = it },
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .offset(x = YEAR_DROPDOWN_X, y = CONTROLS_ROW_Y)
-                    .zIndex(1f),
-            )
-
 
             // ── Search bar ────────────────────────────────────────────────────────
             CatalogSearchBar(
@@ -869,7 +850,6 @@ fun MediaCatalogScreen(profileId: Int = -1) {
                 )
             }
 
-
             // ── Movies button ─────────────────────────────────────────────────────
             ModularButton(
                 textConfig = ModularButtonTextConfig(text = "Movies", fontSize = 10f),
@@ -886,7 +866,6 @@ fun MediaCatalogScreen(profileId: Int = -1) {
                         tvShowsFocus.requestFocus()
                     }, 50)
                 },
-                // AFTER
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .offset(x = MEDIA_TYPE_BUTTON_X, y = MEDIA_TYPE_BUTTON_Y)
@@ -899,12 +878,11 @@ fun MediaCatalogScreen(profileId: Int = -1) {
                     .onKeyEvent { event ->
                         if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                         when (event.key) {
-                            Key.DirectionLeft -> { yearDropdownFocus.requestFocus(); true }
-                            Key.DirectionRight -> true
-                            Key.DirectionDown -> {
-                                if (selectedMediaType != "tv") { tvShowsFocus.requestFocus() }
-                                true
-                            }
+                            Key.DirectionLeft -> { searchBarFocus.requestFocus(); true }
+                            // TV Shows is the picked one (not focusable) whenever
+                            // Movies has the focus: on to Sort.
+                            Key.DirectionRight -> { sortDropdownFocus.requestFocus(); true }
+                            Key.DirectionUp -> true
                             else -> false
                         }
                     },
@@ -943,7 +921,7 @@ fun MediaCatalogScreen(profileId: Int = -1) {
                 },
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .offset(x = MEDIA_TYPE_BUTTON_X, y = MEDIA_TYPE_BUTTON_Y + MEDIA_TYPE_SPACING_Y)
+                    .offset(x = MEDIA_TYPE_BUTTON_X + MEDIA_TYPE_SPACING_X, y = MEDIA_TYPE_BUTTON_Y)
                     .onFocusChanged {
                         if (it.isFocused) {
                             if (!suppressNextHover) BlueHiveApplication.playHoverSound()
@@ -953,12 +931,11 @@ fun MediaCatalogScreen(profileId: Int = -1) {
                     .onKeyEvent { event ->
                         if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                         when (event.key) {
-                            Key.DirectionLeft -> { yearDropdownFocus.requestFocus(); true }
-                            Key.DirectionRight -> true
-                            Key.DirectionUp -> {
-                                if (selectedMediaType != "movie") { moviesFocus.requestFocus() }
-                                true
-                            }
+                            // Movies is the picked one whenever TV Shows has the
+                            // focus: back to the search bar.
+                            Key.DirectionLeft -> { searchBarFocus.requestFocus(); true }
+                            Key.DirectionRight -> { sortDropdownFocus.requestFocus(); true }
+                            Key.DirectionUp -> true
                             else -> false
                         }
                     },
@@ -978,9 +955,77 @@ fun MediaCatalogScreen(profileId: Int = -1) {
                 glowConfig = catalogButtonGlowConfig(),
                 animationConfig = catalogButtonAnimationConfig(),
             )
+
+            // ── Sort dropdown ─────────────────────────────────────────────────────
+            HistoryDropdown(
+                label = "Sort",
+                options = SORT_OPTIONS,
+                selectedOption = selectedSort,
+                onOptionSelected = { selectedSort = it },
+                buttonWidth = SORT_DROPDOWN_W,
+                externalFocusRequester = sortDropdownFocus,
+                onExpandedChanged = { isAnyDropdownExpanded = it },
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .offset(x = SORT_DROPDOWN_X, y = CONTROLS_ROW_Y)
+                    .zIndex(1f),
+            )
+
+            // ── Year dropdown ─────────────────────────────────────────────────────
+            HistoryDropdown(
+                label = "Year",
+                options = YEAR_OPTIONS,
+                selectedOption = selectedYear,
+                onOptionSelected = { selectedYear = it },
+                buttonWidth = YEAR_DROPDOWN_W,
+                dropdownMaxHeight = 237.dp,
+                externalFocusRequester = yearDropdownFocus,
+                onExpandedChanged = { isAnyDropdownExpanded = it },
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .offset(x = YEAR_DROPDOWN_X, y = CONTROLS_ROW_Y)
+                    .zIndex(1f),
+            )
         }
 
-
+        // ── Genre chips (design A) — Down into the grid, Up to the control row ──
+        CatalogGenreChips(
+            options   = genreOptionsFor(selectedMediaType),
+            selected  = selectedGenre,
+            chipFocus = chipFocus,
+            onSelect  = { selectedGenre = it },
+            modifier  = Modifier
+                .align(Alignment.TopStart)
+                .offset(x = SEARCH_BAR_X - 5.dp, y = CHIPS_Y)
+                .zIndex(5f)
+                .graphicsLayer { alpha = gridAlpha }
+                .onPreviewKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when (event.key) {
+                        Key.DirectionDown -> {
+                            if (totalCount > 0) {
+                                coroutineScope.launch {
+                                    val target = if (focusedAbsIndex >= 0) focusedAbsIndex else 0
+                                    if (target == 0) gridState.scrollToItem(0)
+                                    repeat(3) { kotlinx.coroutines.android.awaitFrame() }
+                                    focusedAbsIndex = target
+                                    gridFocusRequesters[target]?.requestFocus()
+                                }
+                            }
+                            true
+                        }
+                        Key.DirectionUp -> {
+                            BlueHiveApplication.playHoverSound()
+                            when {
+                                selectedMediaType != "movie" -> moviesFocus.requestFocus()
+                                else -> tvShowsFocus.requestFocus()
+                            }
+                            true
+                        }
+                        else -> false
+                    }
+                },
+        )
 
         // ── Grid ──────────────────────────────────────────────────────────────
         Box(
@@ -1110,7 +1155,8 @@ fun MediaCatalogScreen(profileId: Int = -1) {
                                                 if (target >= 0) {
                                                     focusGridItem(target)
                                                 } else {
-                                                    searchBarFocus.requestFocus()
+                                                    // Top row: up to the genre chips (design A).
+                                                    if (!focusSelectedChip()) searchBarFocus.requestFocus()
                                                     BlueHiveApplication.playHoverSound()
                                                 }
                                                 true
@@ -1253,51 +1299,115 @@ private fun CatalogSearchBar(
                 indication = null
             ) { onOpen() }
     ) {
-        Image(
-            painter = painterResource(id = R.drawable.button_focus_wide_glow),
-            contentDescription = "Search bar focused",
+        // Design A: the sidebar's search look -- rounded, dark, a light-blue
+        // edge on deep blue when focused (was a flat box with a glow picture).
+        val shape = RoundedCornerShape(7.dp)
+        Box(
             modifier = Modifier
-                .offset(x = (-14).dp, y = (-17.7).dp)
-                .width(252.dp + 36.dp - 60.dp)
-                .height(12.dp + 40.2.dp)
-                .graphicsLayer(alpha = if (isFocused) 1f else 0f),
-            contentScale = ContentScale.FillBounds
-        )
-
-        // composable background image
-        Box(modifier = Modifier.width(200.dp).height(27.dp).offset(y = (-4.6).dp)) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(
-                        color = if (isFocused) Color(0xFF2A2A3A) else Color(0xFF1A1A24),
-                        shape = RoundedCornerShape(3.dp)
-                    )
-            )
-
+                .width(SEARCH_BAR_W)
+                .height(26.dp)
+                .offset(y = (-4).dp)
+                .clip(shape)
+                .background(if (isFocused) Color(0xFF1E3A8A) else CHIP_FILL)
+                .border(if (isFocused) 1.5.dp else 1.dp, if (isFocused) Color(0xFF60A5FA) else CHIP_EDGE, shape)
+        ) {
             Image(
                 painter = painterResource(R.drawable.magnifying_glass_raw_image),
                 contentDescription = "Search",
                 modifier = Modifier
-                    .size(16.dp)
-                    .offset(x = 7.dp, y = 6.dp)
-                    .graphicsLayer(alpha = 0.4f)
+                    .align(Alignment.CenterStart)
+                    .offset(x = 9.dp)
+                    .size(13.dp)
+                    .graphicsLayer(alpha = if (isFocused) 1f else 0.7f)
             )
 
             Text(
-                text = "Search catalog...",
-                color = Color(0xFF656565),
-                fontSize = 11.sp,
+                text = "Search catalog…",
+                color = if (isFocused) Color.White else Color(0xFF9A9AA4),
+                fontSize = 10.5.sp,
+                fontFamily = AppTypography.interRegular,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .align(Alignment.CenterStart)
-                    .padding(start = 28.dp)
+                    .padding(start = 29.dp)
             )
         }
     }
 }
 
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  Genre chips (design A, 2026-11-26)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The genres of the current tab as a row of masking-tape labels (GenreTapes.kt),
+ * scrolled sideways by the focus (a focused tape brings itself into view).
+ * The picked one is fresh tape in blue marker; the focused one bright and tilted. The row fades at an edge
+ * that has more chips beyond it, and a "›" shows while there are more to the right.
+ */
+@Composable
+private fun CatalogGenreChips(
+    options: List<String>,
+    selected: String,
+    chipFocus: Map<String, FocusRequester>,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scroll = rememberScrollState()
+    Box(modifier) {
+        Row(
+            modifier = Modifier
+                .width(CHIPS_W)
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    val fade = 28.dp.toPx() / size.width
+                    val left = scroll.value > 0
+                    val right = scroll.value < scroll.maxValue
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            0f to (if (left) Color.Transparent else Color.Black),
+                            fade to Color.Black,
+                            1f - fade to Color.Black,
+                            1f to (if (right) Color.Transparent else Color.Black),
+                        ),
+                        blendMode = BlendMode.DstIn,
+                    )
+                }
+                .horizontalScroll(scroll)
+                // Room for a tilted, enlarged tape; the row is moved left by
+                // the extra so the first tape still starts at x 58.
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(TAPE_GAP),
+        ) {
+            options.forEachIndexed { index, genre ->
+                val fr = chipFocus[genre] ?: remember(genre) { FocusRequester() }
+                GenreTape(
+                    index          = index,
+                    text           = if (genre == ASSORTED_OPTION) ALL_GENRES_LABEL else genre,
+                    selected       = genre == selected,
+                    focusRequester = fr,
+                    onSelect       = { onSelect(genre) },
+                )
+            }
+        }
+        if (scroll.value < scroll.maxValue) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .offset(x = CHIPS_W + 2.dp, y = 6.dp + (TAPE_HEIGHT - CHIP_HEIGHT) / 2)
+                    .size(CHIP_HEIGHT)
+                    .clip(CircleShape)
+                    .background(CHIP_FILL)
+                    .border(1.dp, CHIP_EDGE, CircleShape),
+            ) {
+                Text("›", color = Color(0xFFCBD2E0), fontSize = 13.sp, fontFamily = AppTypography.interBold)
+            }
+        }
+    }
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Empty state (unchanged)
@@ -1375,6 +1485,8 @@ private fun catalogButtonColors(
     textFocused          = textFocused,
     textUnfocused        = textUnfocused,
     textUnfocusedToggled = textUnfocusedToggled,
+    // The picked tab's text: the home tabs' grey (RADIO_COLORS.textToggled).
+    textToggled          = Color(0xFF5C607A),
     textToggledFocus     = textToggledFocus,
 )
 
@@ -1410,24 +1522,27 @@ private fun catalogButtonAnimationConfig() =
 )
 @Composable
 private fun PreviewCatalogControlBar() {
-    val mainDefault          = Color(0xFF192C6F)
-    val mainFocused          = Color(0xFF4C63AC)
-    val mainToggled          = Color(0xFF101628)
-    val secondDefault        = Color(0xFF151C3A)
-    val secondFocused        = Color(0xFF2E325F)
-    val secondToggled        = Color(0xFF1B1C34)
-    val textUnfocused        = Color(0xFF868686)
-    val textFocused          = Color(0xFFDADADA)
-    val textUnfocusedToggled = Color(0xFF343434)
-    val textToggledFocus     = Color(0xFFDADADA)
+    // Movies / TV Shows: the SAME colours as the home page's Movies / TV Shows /
+    // Anime tabs (home/HomeStyle.kt RADIO_COLORS), Favorites and Watch History;
+    // owner, 2026-11-26. Copies: change all of them together. Was a navy set:
+    // 192C6F / 4C63AC / 101628.
+    val mainDefault          = Color(0xFF1660F3)
+    val mainFocused          = Color(0xFF5A8EF6)
+    val mainToggled          = Color(0xFF141729)
+    val secondDefault        = Color(0xFF072E7E)
+    val secondFocused        = Color(0xFF093DA6)
+    val secondToggled        = Color(0xFF1C1F36)
+    val textUnfocused        = Color.White
+    val textFocused          = Color.White
+    val textUnfocusedToggled = Color(0xFF5C607A)
+    val textToggledFocus     = Color.White
 
     var selectedGenre        by remember { mutableStateOf(ASSORTED_OPTION) }
-    var selectedSort         by remember { mutableStateOf("Most Popular") }
-    var selectedYear         by remember { mutableStateOf("Assorted") }
+    var selectedSort         by remember { mutableStateOf(DEFAULT_SORT) }
+    var selectedYear         by remember { mutableStateOf(ANY_YEAR) }
     var selectedMediaType    by remember { mutableStateOf("movie") }
     var isSearchBarFocused   by remember { mutableStateOf(true) }
 
-    val filterFR    = remember { FocusRequester() }
     val sortFR      = remember { FocusRequester() }
     val yearFR      = remember { FocusRequester() }
     val searchBarFR = remember { FocusRequester() }
@@ -1437,24 +1552,23 @@ private fun PreviewCatalogControlBar() {
     Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0A0E1A))) {
 
         HistoryDropdown(
-            label = "Genre", options = genreOptionsFor(selectedMediaType),
-            selectedOption = selectedGenre, onOptionSelected = { selectedGenre = it },
-            buttonWidth = 160.dp, dropdownMaxHeight = 237.dp,
-            externalFocusRequester = filterFR,
-            modifier = Modifier.align(Alignment.TopStart).offset(x = FILTER_DROPDOWN_X, y = CONTROLS_ROW_Y).zIndex(1f),
-        )
-        HistoryDropdown(
             label = "Sort", options = SORT_OPTIONS,
             selectedOption = selectedSort, onOptionSelected = { selectedSort = it },
-            buttonWidth = 140.dp, dropdownMaxHeight = 437.dp,
+            buttonWidth = SORT_DROPDOWN_W, dropdownMaxHeight = 437.dp,
             externalFocusRequester = sortFR,
             modifier = Modifier.align(Alignment.TopStart).offset(x = SORT_DROPDOWN_X, y = CONTROLS_ROW_Y).zIndex(1f),
         )
         HistoryDropdown(
             label = "Year", options = YEAR_OPTIONS,
             selectedOption = selectedYear, onOptionSelected = { selectedYear = it },
-            buttonWidth = 130.dp, dropdownMaxHeight = 237.dp, externalFocusRequester = yearFR,
+            buttonWidth = YEAR_DROPDOWN_W, dropdownMaxHeight = 237.dp, externalFocusRequester = yearFR,
             modifier = Modifier.align(Alignment.TopStart).offset(x = YEAR_DROPDOWN_X, y = CONTROLS_ROW_Y).zIndex(1f),
+        )
+        CatalogGenreChips(
+            options = genreOptionsFor(selectedMediaType), selected = selectedGenre,
+            chipFocus = remember(selectedMediaType) { genreOptionsFor(selectedMediaType).associateWith { FocusRequester() } },
+            onSelect = { selectedGenre = it },
+            modifier = Modifier.align(Alignment.TopStart).offset(x = SEARCH_BAR_X - 5.dp, y = CHIPS_Y),
         )
         CatalogSearchBar(
             modifier = Modifier.align(Alignment.TopStart).offset(x = SEARCH_BAR_X, y = CONTROLS_ROW_Y + 4.dp).zIndex(1f),
@@ -1478,7 +1592,7 @@ private fun PreviewCatalogControlBar() {
             isToggleable = true, externalToggled = selectedMediaType == "tv",
             isFocusable = selectedMediaType != "tv", fontFamily = AppTypography.interBold,
             focusRequester = tvFR, onClick = { selectedMediaType = "tv" },
-            modifier = Modifier.align(Alignment.TopStart).offset(x = MEDIA_TYPE_BUTTON_X, y = MEDIA_TYPE_BUTTON_Y + MEDIA_TYPE_SPACING_Y),
+            modifier = Modifier.align(Alignment.TopStart).offset(x = MEDIA_TYPE_BUTTON_X + MEDIA_TYPE_SPACING_X, y = MEDIA_TYPE_BUTTON_Y),
             dimensions = catalogButtonDimensions(MEDIA_TYPE_BUTTON_W),
             colors = catalogButtonColors(mainDefault, mainFocused, mainToggled, secondDefault, secondFocused, secondToggled, textFocused, textUnfocused, textUnfocusedToggled, textToggledFocus),
             glowConfig = catalogButtonGlowConfig(), animationConfig = catalogButtonAnimationConfig(),
