@@ -1,5 +1,6 @@
 package com.example.bluehive.catalog
 
+import com.example.bluehive.utilities.homeBackdropPainter
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -55,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import com.example.bluehive.utilities.TitleCardPress
 import com.example.bluehive.utilities.runTitleCardPress
+import com.example.bluehive.utilities.topFade
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -755,15 +757,15 @@ fun MediaCatalogScreen(profileId: Int = -1) {
     // Anime tabs (home/HomeStyle.kt RADIO_COLORS), Favorites and Watch History;
     // owner, 2026-11-26. Copies: change all of them together. Was a navy set:
     // 192C6F / 4C63AC / 101628.
-    val mainDefault          = Color(0xFF1660F3)
-    val mainFocused          = Color(0xFF5A8EF6)
+    val mainDefault          = Color(0xFF2840AE)   // Home Spotlight (owner's pick A, 2026-12-04); was 1660F3
+    val mainFocused          = Color(0xFF3352DF)   // was 5A8EF6
     val mainToggled          = Color(0xFF141729)
-    val secondDefault        = Color(0xFF072E7E)
-    val secondFocused        = Color(0xFF093DA6)
+    val secondDefault        = Color(0xFF0F1A4D)   // was 072E7E
+    val secondFocused        = Color(0xFF16246A)   // was 093DA6
     val secondToggled        = Color(0xFF1C1F36)
     val textUnfocused        = Color.White
     val textFocused          = Color.White
-    val textUnfocusedToggled = Color(0xFF5C607A)
+    val textUnfocusedToggled = Color(0xFF41445A)   // was 5C607A
     val textToggledFocus     = Color.White
     val gridAlpha by remember { derivedStateOf { if (isAnyDropdownExpanded) 0.08f else 1f } }
 
@@ -780,7 +782,7 @@ fun MediaCatalogScreen(profileId: Int = -1) {
     ) {
 
         Image(
-            painter            = painterResource(id = R.drawable.home_screen),
+            painter            = homeBackdropPainter(),
             contentDescription = null,
             contentScale       = ContentScale.Crop,
             modifier           = Modifier.fillMaxSize(),
@@ -1059,6 +1061,8 @@ fun MediaCatalogScreen(profileId: Int = -1) {
                     userScrollEnabled     = false,
                     modifier              = Modifier
                         .fillMaxSize()
+                        // Cards scrolled up under the chips fade out (owner, 2026-11-29: as on Themed Content).
+                        .topFade { if (gridState.firstVisibleItemIndex >= cardsPerRow) Float.MAX_VALUE else gridState.firstVisibleItemScrollOffset.toFloat() }
                         .graphicsLayer { alpha = gridAlpha }
                         .focusGroup()
                         .onFocusChanged { fs -> hasGridFocus = fs.hasFocus },
@@ -1455,7 +1459,7 @@ private fun CatalogEmptyState(title: String, body: String) {
 //  Shared button helpers (unchanged)
 // ─────────────────────────────────────────────────────────────────────────────
 
-private fun catalogButtonDimensions(buttonWidth: androidx.compose.ui.unit.Dp) =
+internal fun catalogButtonDimensions(buttonWidth: androidx.compose.ui.unit.Dp) =
     ModularButtonDimensions(
         mainWidth          = buttonWidth,
         mainHeight         = 27.dp,
@@ -1470,7 +1474,7 @@ private fun catalogButtonDimensions(buttonWidth: androidx.compose.ui.unit.Dp) =
         glowHeight         = 41.dp,
     )
 
-private fun catalogButtonColors(
+internal fun catalogButtonColors(
     mainDefault: Color, mainFocused: Color, mainToggled: Color,
     secondDefault: Color, secondFocused: Color, secondToggled: Color,
     textFocused: Color, textUnfocused: Color,
@@ -1486,11 +1490,19 @@ private fun catalogButtonColors(
     textUnfocused        = textUnfocused,
     textUnfocusedToggled = textUnfocusedToggled,
     // The picked tab's text: the home tabs' grey (RADIO_COLORS.textToggled).
-    textToggled          = Color(0xFF5C607A),
+    textToggled          = Color(0xFF41445A),
     textToggledFocus     = textToggledFocus,
+    // HOME SPOTLIGHT (owner's pick A, 2026-12-04, docs/mockups/type-tabs): the
+    // home tabs' S4 light from the top left + soft white edge (home/HomeStyle.kt
+    // RADIO_COLORS; a copy, catalog may not use home).
+    spot                 = listOf(Color(0xFF5571E6), Color(0xFF2840AE), Color(0xFF15226A)),
+    spotFocused          = listOf(Color(0xFF7A92F0), Color(0xFF3352DF), Color(0xFF1B2C88)),
+    spotToggled          = listOf(Color(0xFF303343), Color(0xFF141729), Color(0xFF0C0E19)),
+    outline              = Color(0x24FFFFFF),   // 14% white
+    outlineFocused       = Color(0x38FFFFFF),   // 22% white
 )
 
-private fun catalogButtonGlowConfig() =
+internal fun catalogButtonGlowConfig() =
     ModularButtonGlowConfig(
         enabled               = true,
         defaultRes            = R.drawable.button_focus_wide_glow,
@@ -1501,7 +1513,7 @@ private fun catalogButtonGlowConfig() =
         fadeInDurationMillis  = 400,
     )
 
-private fun catalogButtonAnimationConfig() =
+internal fun catalogButtonAnimationConfig() =
     ModularButtonAnimationConfig(
         pressOffset           = 3.5.dp,
         textOffsetDefault     = 7.9.dp,
@@ -1526,15 +1538,15 @@ private fun PreviewCatalogControlBar() {
     // Anime tabs (home/HomeStyle.kt RADIO_COLORS), Favorites and Watch History;
     // owner, 2026-11-26. Copies: change all of them together. Was a navy set:
     // 192C6F / 4C63AC / 101628.
-    val mainDefault          = Color(0xFF1660F3)
-    val mainFocused          = Color(0xFF5A8EF6)
+    val mainDefault          = Color(0xFF2840AE)   // Home Spotlight (owner's pick A, 2026-12-04); was 1660F3
+    val mainFocused          = Color(0xFF3352DF)   // was 5A8EF6
     val mainToggled          = Color(0xFF141729)
-    val secondDefault        = Color(0xFF072E7E)
-    val secondFocused        = Color(0xFF093DA6)
+    val secondDefault        = Color(0xFF0F1A4D)   // was 072E7E
+    val secondFocused        = Color(0xFF16246A)   // was 093DA6
     val secondToggled        = Color(0xFF1C1F36)
     val textUnfocused        = Color.White
     val textFocused          = Color.White
-    val textUnfocusedToggled = Color(0xFF5C607A)
+    val textUnfocusedToggled = Color(0xFF41445A)   // was 5C607A
     val textToggledFocus     = Color.White
 
     var selectedGenre        by remember { mutableStateOf(ASSORTED_OPTION) }

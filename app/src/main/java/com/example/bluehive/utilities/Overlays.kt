@@ -259,18 +259,200 @@ fun overlayButtonAnimationConfig(): ModularButtonAnimationConfig = ModularButton
 // 7. Composables
 // ─────────────────────────────────────────────────────────────────────────────
 
+// ─────────────────────────────────────────────────────────────────────────────
+// O3 (owner, 2026-12-03, docs/mockups/overlays/overlay-designs.html):
+// ConfirmationOverlay and ChoiceOverlay only. A softly lit card with a hexagon
+// badge on its top edge, an optional helper line, and Spotlight buttons with
+// icons. The other overlays (quality, retry, server picker, update) keep the
+// flat card above.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** The O3 card: a gentle light from the top, the soft white E4 edge. */
+private val O3_CARD_BRUSH = Brush.verticalGradient(listOf(Color(0xFF1C2033), Color(0xFF101219)))
+private val O3_CARD_EDGE = Color(0x1FFFFFFF)   // 12% white
+private val O3_BADGE_SIZE = 44.dp
+
+/** The safe or first choice: the Website buttons' royal blue. */
+fun overlayO3BlueColors(): ModularButtonColors = ModularButtonColors(
+    mainDefault          = Color(0xFF2840AE),
+    mainFocused          = Color(0xFF3352DF),
+    mainToggled          = Color(0xFF15226A),
+    secondDefault        = Color(0xFF0F1A4D),
+    secondFocused        = Color(0xFF16246A),
+    secondToggled        = Color(0xFF0F1A4D),
+    spot                 = listOf(Color(0xFF5571E6), Color(0xFF2840AE), Color(0xFF15226A)),
+    spotFocused          = listOf(Color(0xFF7A92F0), Color(0xFF3352DF), Color(0xFF1B2C88)),
+    outline              = Color(0x24FFFFFF),
+    outlineFocused       = Color(0x38FFFFFF),
+    textFocused          = Color.White,
+    textUnfocused        = Color(0xFFDCE2FA),
+    textUnfocusedToggled = Color(0xFFDCE2FA),
+    textToggledFocus     = Color.White,
+)
+
+/** The second, neutral choice: graphite (the anime "Choose a server" grey). */
+fun overlayO3GreyColors(): ModularButtonColors = ModularButtonColors(
+    mainDefault          = Color(0xFF3A3E4C),
+    mainFocused          = Color(0xFF4A4F61),
+    mainToggled          = Color(0xFF1C1E26),
+    secondDefault        = Color(0xFF121318),
+    secondFocused        = Color(0xFF15161C),
+    secondToggled        = Color(0xFF0C0D10),
+    spot                 = listOf(Color(0xFF6A6F80), Color(0xFF3A3E4C), Color(0xFF1C1E26)),
+    spotFocused          = listOf(Color(0xFF888EA4), Color(0xFF4A4F61), Color(0xFF242631)),
+    outline              = Color(0x1FFFFFFF),
+    outlineFocused       = Color(0x38FFFFFF),
+    textFocused          = Color.White,
+    textUnfocused        = Color(0xFFB4B8C6),
+    textUnfocusedToggled = Color(0xFFB4B8C6),
+    textToggledFocus     = Color.White,
+)
+
+/** The destructive choice: dark until focused so the eye goes to the safe one, then the anime red. */
+fun overlayO3RedColors(): ModularButtonColors = ModularButtonColors(
+    mainDefault          = Color(0xFF4E1414),
+    mainFocused          = Color(0xFFDF2020),
+    mainToggled          = Color(0xFF600E0E),
+    secondDefault        = Color(0xFF260606),
+    secondFocused        = Color(0xFF4C0A0A),
+    secondToggled        = Color(0xFF260606),
+    spot                 = listOf(Color(0xFF7A3434), Color(0xFF4E1414), Color(0xFF2A0909)),
+    spotFocused          = listOf(Color(0xFFEE8787), Color(0xFFDF2020), Color(0xFF7B1212)),
+    outline              = Color(0x1AFFFFFF),
+    outlineFocused       = Color(0x38FFFFFF),
+    textFocused          = Color.White,
+    textUnfocused        = Color(0xFFD9A3A3),
+    textUnfocusedToggled = Color(0xFFD9A3A3),
+    textToggledFocus     = Color.White,
+)
+
+/** Badge gradients, top left to bottom right. */
+val OVERLAY_BADGE_BLUE = listOf(Color(0xFF5571E6), Color(0xFF15226A))
+val OVERLAY_BADGE_RED  = listOf(Color(0xFFEB7070), Color(0xFF600E0E))
+
+/** The hexagon badge: a pointy-top hexagon in [colors] with a white icon. */
+@Composable
+private fun OverlayBadge(iconRes: Int, colors: List<Color>, modifier: Modifier = Modifier) {
+    Box(contentAlignment = Alignment.Center, modifier = modifier.size(O3_BADGE_SIZE)) {
+        Canvas(Modifier.size(O3_BADGE_SIZE)) {
+            val k = size.width / 44f
+            val hex = Path().apply {
+                moveTo(22f * k, 2f * k)
+                lineTo(39.3f * k, 12f * k)
+                lineTo(39.3f * k, 32f * k)
+                lineTo(22f * k, 42f * k)
+                lineTo(4.7f * k, 32f * k)
+                lineTo(4.7f * k, 12f * k)
+                close()
+            }
+            drawPath(hex, Brush.linearGradient(colors, start = Offset.Zero, end = Offset(size.width, size.height)))
+            drawPath(hex, Color(0x59FFFFFF), style = Stroke(width = 1.dp.toPx()))
+        }
+        Image(
+            painter            = painterResource(id = iconRes),
+            contentDescription = null,
+            colorFilter        = androidx.compose.ui.graphics.ColorFilter.tint(Color.White),
+            modifier           = Modifier.size(19.dp),
+        )
+    }
+}
+
+/** A button label with a leading icon when [iconRes] is set. */
+private fun o3Label(text: String, iconRes: Int?) = ModularButtonTextConfig(
+    text            = text,
+    fontSize        = 10f,
+    leadingIconRes  = iconRes,
+    leadingIconSize = 11.dp,
+)
+
+/**
+ * The O3 card shared by ConfirmationOverlay and ChoiceOverlay: scrim, card,
+ * badge, question, helper line, then [buttons].
+ */
+@Composable
+private fun O3Dialog(
+    message:    String,
+    subMessage: String?,
+    badgeIcon:  Int?,
+    badgeColors: List<Color>,
+    buttons:    @Composable () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(overlayScrimColor())
+    )
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+        Box {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .background(brush = O3_CARD_BRUSH, shape = overlayCardShape())
+                    .border(width = 1.dp, color = O3_CARD_EDGE, shape = overlayCardShape())
+                    .padding(
+                        start  = OVERLAY_CARD_PADDING_HORIZONTAL,
+                        end    = OVERLAY_CARD_PADDING_HORIZONTAL,
+                        top    = if (badgeIcon != null) 32.dp else OVERLAY_CARD_PADDING_VERTICAL,
+                        bottom = OVERLAY_CARD_PADDING_VERTICAL,
+                    )
+                    .width(OVERLAY_CARD_WIDTH),
+            ) {
+                Text(
+                    text       = message,
+                    color      = Color.White,
+                    fontFamily = AppTypography.interBold,
+                    fontWeight = FontWeight.Bold,
+                    fontSize   = 16.sp,
+                    textAlign  = TextAlign.Center,
+                    modifier   = Modifier.fillMaxWidth(),
+                )
+                if (subMessage != null) {
+                    Text(
+                        text       = subMessage,
+                        color      = Color(0xFF9AA0B8),
+                        fontFamily = AppTypography.interSemiBold,
+                        fontSize   = 9.5.sp,
+                        textAlign  = TextAlign.Center,
+                        modifier   = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 5.dp),
+                    )
+                }
+                Spacer(Modifier.height(22.dp))
+                buttons()
+            }
+            if (badgeIcon != null) {
+                OverlayBadge(
+                    iconRes  = badgeIcon,
+                    colors   = badgeColors,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .offset(y = -(O3_BADGE_SIZE / 2)),
+                )
+            }
+        }
+    }
+}
+
 /**
  * ConfirmationOverlay
  *
- * A centered two-button confirmation dialog placed over a dark scrim.
+ * A centered two-button confirmation dialog placed over a dark scrim, in the
+ * O3 style (badge, helper line, icon buttons; all optional).
  * The cancel (blue) button receives focus by default so that an accidental
  * confirm press is harder to trigger on a TV remote.
  *
- * @param message      Body text shown inside the dialog card.
+ * @param message      Question shown inside the dialog card.
  * @param confirmText  Label for the red confirm/destructive button (left).
  * @param cancelText   Label for the blue cancel/safe button (right).
  * @param onConfirm    Called when the user confirms.
  * @param onCancel     Called when the user cancels or dismisses.
+ * @param subMessage   A smaller helper line under the question.
+ * @param badgeIcon    The icon in the red hexagon badge on the card's top edge.
+ * @param confirmIcon  Icon before the confirm label.
+ * @param cancelIcon   Icon before the cancel label.
+ * @param confirmFirst Focus starts on the confirm button instead (Live TV's exit
+ *                     question, owner v794: Back, then Click, leaves).
  */
 @Composable
 fun ConfirmationOverlay(
@@ -279,110 +461,76 @@ fun ConfirmationOverlay(
     cancelText:  String,
     onConfirm:   () -> Unit,
     onCancel:    () -> Unit,
+    subMessage:  String? = null,
+    badgeIcon:   Int? = null,
+    confirmIcon: Int? = null,
+    cancelIcon:  Int? = null,
+    confirmFirst: Boolean = false,
 ) {
     val confirmFocus = remember { FocusRequester() }
     val cancelFocus  = remember { FocusRequester() }
-
-    // Default focus lands on the safe (cancel) button so a stray remote
-    // click doesn't accidentally trigger the destructive action.
-    LaunchedEffect(Unit) {
-        awaitFrame()
-        cancelFocus.requestFocus()
+    // The navigation tick between the two buttons (owner, v766). The first
+    // focus is the dialog placing it, not the viewer moving, so it only arms.
+    val navArmed = remember { BooleanArray(1) }
+    val navTick: () -> Unit = {
+        if (navArmed[0]) BlueHiveApplication.playHoverSound() else navArmed[0] = true
     }
 
-    // ── Scrim ─────────────────────────────────────────────────────────────────
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(overlayScrimColor())
-    )
+    // Default focus lands on the safe (cancel) button so a stray remote
+    // click doesn't accidentally trigger the destructive action, unless the
+    // caller asks for the confirm button first.
+    LaunchedEffect(Unit) {
+        awaitFrame()
+        (if (confirmFirst) confirmFocus else cancelFocus).requestFocus()
+    }
 
-    // ── Centered dialog card ──────────────────────────────────────────────────
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier         = Modifier.fillMaxSize(),
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .background(
-                    color = overlayCardBackgroundColor(),
-                    shape = overlayCardShape(),
-                )
-                .border(
-                    width = 1.dp,
-                    color = overlayCardBorderColor(),
-                    shape = overlayCardShape(),
-                )
-                .padding(
-                    horizontal = OVERLAY_CARD_PADDING_HORIZONTAL,
-                    vertical   = OVERLAY_CARD_PADDING_VERTICAL,
-                )
-                .width(OVERLAY_CARD_WIDTH),
+    O3Dialog(message, subMessage, badgeIcon, OVERLAY_BADGE_RED) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(
+                space     = 15.dp,
+                alignment = Alignment.CenterHorizontally,
+            ),
+            modifier = Modifier.fillMaxWidth(),
         ) {
-
-            // ── Message text ──────────────────────────────────────────────────
-            Text(
-                text       = message,
-                color      = Color.White,
-                fontFamily = AppTypography.interBold,
-                fontWeight = FontWeight.Bold,
-                fontSize   = 16.sp,
-                textAlign  = TextAlign.Center,
-                modifier   = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 24.dp),
+            // Red confirm button — left
+            ModularButton(
+                textConfig      = o3Label(confirmText, confirmIcon),
+                isToggleable    = false,
+                fontFamily      = AppTypography.interBold,
+                focusRequester  = confirmFocus,
+                onClick         = onConfirm,
+                modifier        = Modifier.focusProperties {
+                    up    = FocusRequester.Cancel
+                    down  = FocusRequester.Cancel
+                    left  = FocusRequester.Cancel
+                    right = cancelFocus
+                },
+                dimensions      = overlayButtonDimensions(),
+                colors          = overlayO3RedColors(),
+                glowConfig      = overlayButtonGlowConfig(),
+                animationConfig = overlayButtonAnimationConfig(),
+                onFocusGained   = navTick,
             )
 
-            // ── Buttons row ───────────────────────────────────────────────────
-            // Arrangement.spacedBy with CenterHorizontally keeps both buttons
-            // grouped together and centred as a unit inside the card.
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(
-                    space     = 15.dp,
-                    alignment = Alignment.CenterHorizontally,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-
-                // Red confirm button — left
-                ModularButton(
-                    textConfig      = ModularButtonTextConfig(text = confirmText, fontSize = 10f),
-                    isToggleable    = false,
-                    fontFamily      = AppTypography.interBold,
-                    focusRequester  = confirmFocus,
-                    onClick         = onConfirm,
-                    modifier        = Modifier.focusProperties {
-                        up    = FocusRequester.Cancel
-                        down  = FocusRequester.Cancel
-                        left  = FocusRequester.Cancel
-                        right = cancelFocus
-                    },
-                    dimensions      = overlayButtonDimensions(),
-                    colors          = overlayConfirmButtonColors(),
-                    glowConfig      = overlayButtonGlowConfig(),
-                    animationConfig = overlayButtonAnimationConfig(),
-                )
-
-                // Blue cancel button — right
-                ModularButton(
-                    textConfig      = ModularButtonTextConfig(text = cancelText, fontSize = 10f),
-                    isToggleable    = false,
-                    fontFamily      = AppTypography.interBold,
-                    focusRequester  = cancelFocus,
-                    onClick         = onCancel,
-                    modifier        = Modifier.focusProperties {
-                        up    = FocusRequester.Cancel
-                        down  = FocusRequester.Cancel
-                        left  = confirmFocus
-                        right = FocusRequester.Cancel
-                    },
-                    dimensions      = overlayButtonDimensions(),
-                    colors          = overlayCancelButtonColors(),
-                    glowConfig      = overlayButtonGlowConfig(),
-                    animationConfig = overlayButtonAnimationConfig(),
-                )
-            }
+            // Blue cancel button — right
+            ModularButton(
+                textConfig      = o3Label(cancelText, cancelIcon),
+                isToggleable    = false,
+                fontFamily      = AppTypography.interBold,
+                focusRequester  = cancelFocus,
+                onClick         = onCancel,
+                modifier        = Modifier.focusProperties {
+                    up    = FocusRequester.Cancel
+                    down  = FocusRequester.Cancel
+                    left  = confirmFocus
+                    right = FocusRequester.Cancel
+                },
+                dimensions      = overlayButtonDimensions(),
+                colors          = overlayO3BlueColors(),
+                glowConfig      = overlayButtonGlowConfig(),
+                animationConfig = overlayButtonAnimationConfig(),
+                onFocusGained   = navTick,
+            )
         }
     }
 }
@@ -391,12 +539,9 @@ fun ConfirmationOverlay(
 /**
  * ChoiceOverlay
  *
- * Two neutral options over the standard scrim and card. Same furniture as
- * ConfirmationOverlay above, with one deliberate difference: BOTH buttons wear
- * the blue (safe) colours. ConfirmationOverlay paints its left button red
- * because it guards a destructive action. A dialog that only asks "where do
- * you want to go?" has nothing destructive in it, and a red button there reads
- * as a warning the viewer then has to work out the meaning of.
+ * Two neutral options over the standard scrim and the O3 card. Unlike
+ * ConfirmationOverlay nothing here is destructive, so there is no red: the
+ * first choice is royal blue, the second graphite, and the badge is blue.
  *
  * Focus is trapped between the two buttons - every arrow key either moves
  * between them or is cancelled - so the remote cannot wander into the content
@@ -412,17 +557,31 @@ fun ConfirmationOverlay(
  * @param rightText  Label for the right button.
  * @param onLeft     Called when the left button is activated.
  * @param onRight    Called when the right button is activated.
+ * @param subMessage A smaller helper line under the question.
+ * @param badgeIcon  The icon in the blue hexagon badge on the card's top edge.
+ * @param leftIcon   Icon before the left label.
+ * @param rightIcon  Icon before the right label.
  */
 @Composable
 fun ChoiceOverlay(
-    message:   String,
-    leftText:  String,
-    rightText: String,
-    onLeft:    () -> Unit,
-    onRight:   () -> Unit,
+    message:    String,
+    leftText:   String,
+    rightText:  String,
+    onLeft:     () -> Unit,
+    onRight:    () -> Unit,
+    subMessage: String? = null,
+    badgeIcon:  Int? = null,
+    leftIcon:   Int? = null,
+    rightIcon:  Int? = null,
 ) {
     val leftFocus  = remember { FocusRequester() }
     val rightFocus = remember { FocusRequester() }
+    // The navigation tick between the two buttons (owner, v766). The first
+    // focus is the dialog placing it, not the viewer moving, so it only arms.
+    val navArmed = remember { BooleanArray(1) }
+    val navTick: () -> Unit = {
+        if (navArmed[0]) BlueHiveApplication.playHoverSound() else navArmed[0] = true
+    }
 
     // Neither option is destructive, so the default lands on the left one
     // simply because it is the first thing read.
@@ -431,93 +590,51 @@ fun ChoiceOverlay(
         leftFocus.requestFocus()
     }
 
-    // ── Scrim ────────────────────────────────────────────────────────────
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(overlayScrimColor())
-    )
-
-    // ── Centered dialog card ────────────────────────────────────────────────
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier         = Modifier.fillMaxSize(),
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .background(
-                    color = overlayCardBackgroundColor(),
-                    shape = overlayCardShape(),
-                )
-                .border(
-                    width = 1.dp,
-                    color = overlayCardBorderColor(),
-                    shape = overlayCardShape(),
-                )
-                .padding(
-                    horizontal = OVERLAY_CARD_PADDING_HORIZONTAL,
-                    vertical   = OVERLAY_CARD_PADDING_VERTICAL,
-                )
-                .width(OVERLAY_CARD_WIDTH),
+    O3Dialog(message, subMessage, badgeIcon, OVERLAY_BADGE_BLUE) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(
+                space     = 15.dp,
+                alignment = Alignment.CenterHorizontally,
+            ),
+            modifier = Modifier.fillMaxWidth(),
         ) {
-
-            Text(
-                text       = message,
-                color      = Color.White,
-                fontFamily = AppTypography.interBold,
-                fontWeight = FontWeight.Bold,
-                fontSize   = 16.sp,
-                textAlign  = TextAlign.Center,
-                modifier   = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 24.dp),
+            ModularButton(
+                textConfig      = o3Label(leftText, leftIcon),
+                isToggleable    = false,
+                fontFamily      = AppTypography.interBold,
+                focusRequester  = leftFocus,
+                onClick         = onLeft,
+                modifier        = Modifier.focusProperties {
+                    up    = FocusRequester.Cancel
+                    down  = FocusRequester.Cancel
+                    left  = FocusRequester.Cancel
+                    right = rightFocus
+                },
+                dimensions      = overlayButtonDimensions(),
+                colors          = overlayO3BlueColors(),
+                glowConfig      = overlayButtonGlowConfig(),
+                animationConfig = overlayButtonAnimationConfig(),
+                onFocusGained   = navTick,
             )
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(
-                    space     = 15.dp,
-                    alignment = Alignment.CenterHorizontally,
-                ),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-
-                ModularButton(
-                    textConfig      = ModularButtonTextConfig(text = leftText, fontSize = 10f),
-                    isToggleable    = false,
-                    fontFamily      = AppTypography.interBold,
-                    focusRequester  = leftFocus,
-                    onClick         = onLeft,
-                    modifier        = Modifier.focusProperties {
-                        up    = FocusRequester.Cancel
-                        down  = FocusRequester.Cancel
-                        left  = FocusRequester.Cancel
-                        right = rightFocus
-                    },
-                    dimensions      = overlayButtonDimensions(),
-                    colors          = overlayCancelButtonColors(),
-                    glowConfig      = overlayButtonGlowConfig(),
-                    animationConfig = overlayButtonAnimationConfig(),
-                )
-
-                ModularButton(
-                    textConfig      = ModularButtonTextConfig(text = rightText, fontSize = 10f),
-                    isToggleable    = false,
-                    fontFamily      = AppTypography.interBold,
-                    focusRequester  = rightFocus,
-                    onClick         = onRight,
-                    modifier        = Modifier.focusProperties {
-                        up    = FocusRequester.Cancel
-                        down  = FocusRequester.Cancel
-                        left  = leftFocus
-                        right = FocusRequester.Cancel
-                    },
-                    dimensions      = overlayButtonDimensions(),
-                    colors          = overlayCancelButtonColors(),
-                    glowConfig      = overlayButtonGlowConfig(),
-                    animationConfig = overlayButtonAnimationConfig(),
-                )
-            }
+            ModularButton(
+                textConfig      = o3Label(rightText, rightIcon),
+                isToggleable    = false,
+                fontFamily      = AppTypography.interBold,
+                focusRequester  = rightFocus,
+                onClick         = onRight,
+                modifier        = Modifier.focusProperties {
+                    up    = FocusRequester.Cancel
+                    down  = FocusRequester.Cancel
+                    left  = leftFocus
+                    right = FocusRequester.Cancel
+                },
+                dimensions      = overlayButtonDimensions(),
+                colors          = overlayO3GreyColors(),
+                glowConfig      = overlayButtonGlowConfig(),
+                animationConfig = overlayButtonAnimationConfig(),
+                onFocusGained   = navTick,
+            )
         }
     }
 }

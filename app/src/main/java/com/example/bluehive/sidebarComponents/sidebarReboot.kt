@@ -32,6 +32,7 @@ object SidebarReboot {
                     // screen's back handling (that bubbling was the focus bug). Removing the
                     // view returns focus to the sidebar.
                     BackHandler {
+                        com.example.bluehive.BlueHiveApplication.playBackOutSound()
                         showDialog = false
                         (parent as? ViewGroup)?.removeView(this@apply)
                     }
@@ -40,6 +41,9 @@ object SidebarReboot {
                         message     = "Reboot the application?",
                         confirmText = "Yes, Reboot",
                         cancelText  = "Cancel",
+                        badgeIcon   = com.example.bluehive.R.drawable.ic_overlay_reboot,
+                        confirmIcon = com.example.bluehive.R.drawable.ic_overlay_reboot,
+                        cancelIcon  = com.example.bluehive.R.drawable.ic_overlay_stay,
                         onConfirm   = {
                             showDialog = false
                             executeReboot(activity)

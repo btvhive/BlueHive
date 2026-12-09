@@ -89,6 +89,13 @@ data class MediaItem(
     @SerializedName("new_detail")
     val newDetail: String? = null,
 
+    // Wide cards (Themed Content, 2026-11-28): the title's best ENGLISH backdrop
+    // (it carries the title on the art), full w780 URL. Null when TMDB has none
+    // or the server has not looked it up yet: the card then draws backdropUrl
+    // with logoUrl over it. Only /api/themed-content sets it.
+    @SerializedName("wide_backdrop")
+    val wideBackdrop: String? = null,
+
     // Set by the app on the New Releases row's own cards: no red tab there
     // (the whole row is new). Never sent or read by the server.
     @Transient

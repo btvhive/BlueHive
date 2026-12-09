@@ -1,5 +1,6 @@
 package com.example.bluehive.favorites
 
+import com.example.bluehive.utilities.homeBackdropPainter
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -121,7 +122,7 @@ fun FavoritesScreen(profileId: Int = -1, refreshTrigger: Int = 0) {
 
         // Background
         Image(
-            painter            = painterResource(id = R.drawable.home_screen),
+            painter            = homeBackdropPainter(),
             contentDescription = null,
             contentScale       = ContentScale.Crop,
             modifier           = Modifier.fillMaxSize(),

@@ -102,6 +102,7 @@ object DetailsIntents {
             add(DetailsExtra.Amount("revenue", media.revenue ?: 0L))              // Long
             add(DetailsExtra.Text("logo_url", media.logoUrl ?: ""))
             add(DetailsExtra.Text("genres", media.genres?.joinToString(", ") ?: "N/A"))
+            add(DetailsExtra.Flag("on_streaming", media.onStreaming == true))   // no "until HD" banner
             add(DetailsExtra.Whole("PROFILE_ID", profileId))
             sourceScreen?.let { add(DetailsExtra.Text("SOURCE_SCREEN", it)) }
             searchQuery?.let  { add(DetailsExtra.Text("SEARCH_QUERY",  it)) }
@@ -155,6 +156,7 @@ object DetailsIntents {
             add(DetailsExtra.Amount("revenue", previous.revenue ?: 0L))
             add(DetailsExtra.Text("logo_url", previous.logoUrl ?: ""))
             add(DetailsExtra.Text("genres", previous.genres?.joinToString(", ") ?: "N/A"))
+            add(DetailsExtra.Flag("on_streaming", previous.onStreaming == true))   // no "until HD" banner
             add(DetailsExtra.Flag("start_in_extras", true))
             add(DetailsExtra.Whole("PROFILE_ID", profileId))
             sourceScreen?.let { add(DetailsExtra.Text("SOURCE_SCREEN", it)) }

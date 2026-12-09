@@ -107,13 +107,14 @@ import kotlinx.coroutines.flow.collectLatest
 val PANEL_HINT_GOLD = Color(0xFFD19814)
 
 /**
- * The tint a home panel's focus frame takes while it is entered (Selected):
- * the bright end of the side bar's selected-row gradient (2563EB), so "you
- * are inside this" reads the same in the menu and the panels. Gold until
- * v541 (owner, 2026-10-31). The frame art is near-white, so a Modulate tint
- * IS this colour.
+ * The tint a home panel's focus frame takes while it is entered (Selected),
+ * shared by Latest Trailers, Highest Trending and Continue Watching: GOLD
+ * F5B841, the trending info banner's gold (owner, v780, 2026-12-04; stands out
+ * on the royal-blue page). History: gold until v541, then the side bar's blue
+ * 2563EB (owner, 2026-10-31) until v779. The frame art is near-white, so a
+ * Modulate tint IS this colour.
  */
-val PANEL_SELECTED_TINT = Color(0xFF2563EB)
+val PANEL_SELECTED_TINT = Color(0xFFF5B841)
 
 /** The bar's edge while its countdown runs, so the bright line reads against it. */
 private val PANEL_HINT_GOLD_DIM = Color(0xFF5E4510)

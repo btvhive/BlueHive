@@ -103,18 +103,23 @@ class LiveTvScreenActivity : ComponentActivity() {
                     }
                 }
 
-                BackHandler(enabled = askExit) { cancel() }
+                BackHandler(enabled = askExit) { com.example.bluehive.BlueHiveApplication.playBackOutSound(); cancel() }
 
                 if (askExit) {
                     ConfirmationOverlay(
                         message     = "Do you want to exit Live TV?",
                         confirmText = "Exit",
                         cancelText  = "Cancel",
+                        badgeIcon   = com.example.bluehive.R.drawable.ic_overlay_tv,
+                        confirmIcon = com.example.bluehive.R.drawable.ic_overlay_power,
+                        cancelIcon  = com.example.bluehive.R.drawable.ic_overlay_stay,
                         onConfirm   = {
                             BlueHiveApplication.playBackOutSound()
                             finish()
                         },
                         onCancel    = cancel,
+                        // Exit has the focus first (owner, v794).
+                        confirmFirst = true,
                     )
                 }
             }

@@ -162,6 +162,164 @@ class HlsPlayerActivity : SubtitlePlayerActivity() {
      * nothing", which is evidence about the SOURCE, not about the draw.
      */
     private var deadRedraws = 0
+
+    private var segmentSkips = 0
+    /** Skips made without a piece list to check against; see [MAX_BLIND_SKIPS]. */
+    private var blindSkips = 0
+    /** Where the last skip landed; -1 before any. */
+    private var lastSkipToMs = -1L
+    /** The piece the last skip landed on; -1 before any. */
+    private var lastLandingIndex = -1
+
+    /**
+     * Jump over pieces of the film the server will not send.
+     *
+     * MEASURED 2026-12-01, Stripperella s1e2 on VidFast (.225, v740-v742): the
+     * CDN answers 401 for single 5 s pieces (6:05, 16:03, 18:41, ...) with
+     * EVERY link -- each fresh extraction, from the server and through the
+     * relay alike -- while the pieces either side answer 200. Re-extracting
+     * just hands back a link that asks for the same piece, so skipping it is
+     * the only way through.
+     *
+     * WHICH PIECE: the one whose address was refused, matched against the
+     * piece list. Failing that, the first piece that ends more than half a
+     * second past the buffer. v742 took "the piece containing the buffer end"
+     * and skipped 0.26 s: the buffer ends at the last frame's timestamp, a few
+     * frames short of the boundary, so that found the last GOOD piece.
+     *
+     * WHERE TO LAND: the first of the next [PROBE_AHEAD] pieces that answers,
+     * asked for 2 bytes before seeking, so a run of bad pieces is jumped in
+     * one go. If none answers, the link itself is dead and the normal
+     * recovery (relay, then a fresh link) takes over.
+     *
+     * NO LIMIT ON PROBED SKIPS. v743 stopped at 10 per film, and Stripperella
+     * s1e4 on VidFast refused 11 pieces by 17:46 -- the 11th fell back to
+     * re-extraction, which hands back the same refused piece, and the episode
+     * was abandoned. Every probed skip lands on a piece that just answered, so
+     * it cannot loop; a dead link is caught by the probe, not by a count. Only
+     * the blind 6 s jump (no piece list) keeps a limit, [MAX_BLIND_SKIPS].
+     *
+     * Returns true when it has taken the error; the work finishes async.
+     */
+    private fun skipBadSegment(status: Int, failedUri: android.net.Uri?): Boolean {
+        val p = player ?: return false
+        val pos = p.currentPosition
+        if (pos <= 0) return false
+        val bufferedEnd = maxOf(p.bufferedPosition, pos)
+        val duration = p.duration
+        val playlist = runCatching {
+            (p.currentManifest as? androidx.media3.exoplayer.hls.HlsManifest)?.mediaPlaylist
+        }.getOrNull()
+        val segs = playlist?.segments.orEmpty()
+
+        if (playlist == null || segs.isEmpty()) {
+            // No piece list to read: a plain 6 s jump, once per spot.
+            if (blindSkips >= MAX_BLIND_SKIPS) return false
+            if (lastSkipToMs >= 0 && pos >= lastSkipToMs && pos - lastSkipToMs < SKIP_PROOF_MS) return false
+            blindSkips++
+            val target = bufferedEnd + 6_000
+            if (duration > 0 && target >= duration - 1_000) return false
+            segmentSkips++
+            jumpTo(p, pos, target, -1, "piece at ${bufferedEnd}ms refused ($status), no piece list")
+            return true
+        }
+
+        fun uriOf(i: Int): android.net.Uri =
+            androidx.media3.common.util.UriUtil.resolveToUri(playlist.baseUri, segs[i].url)
+        fun startMs(i: Int) = segs[i].relativeStartTimeUs / 1000
+        fun endMs(i: Int) = (segs[i].relativeStartTimeUs + segs[i].durationUs) / 1000
+
+        var bad = -1
+        var how = "url"
+        if (failedUri != null) bad = segs.indices.firstOrNull { uriOf(it) == failedUri } ?: -1
+        if (bad < 0) {
+            how = "buffer end ${bufferedEnd}ms"
+            bad = segs.indices.firstOrNull { endMs(it) > bufferedEnd + 500 } ?: return false
+        }
+        // Refused BEHIND the piece the last skip landed on, straight after it:
+        // the piece list and the player disagree, so don't trust a jump.
+        if (lastLandingIndex >= 0 && bad < lastLandingIndex &&
+            pos >= lastSkipToMs && pos - lastSkipToMs < SKIP_PROOF_MS) {
+            Log.e(TAG, "⏭ piece #$bad refused right after landing on #$lastLandingIndex — not skipping")
+            return false
+        }
+
+        segmentSkips++
+        lifecycleScope.launch {
+            var landing = -1
+            val last = minOf(segs.size, bad + 1 + PROBE_AHEAD)
+            for (i in bad + 1 until last) {
+                val answer = probeStreamStatus(uriOf(i).toString())
+                if (answer in 200..299) { landing = i; break }
+                if (answer == 401 || answer == 404 || answer == 410 || answer >= 500) {
+                    Log.e(TAG, "⏭ piece #$i refused too ($answer)")
+                    continue
+                }
+                // 403, 429 or no answer says nothing about the piece itself:
+                // land there and let the player ask.
+                landing = i; break
+            }
+            if (player !== p) return@launch   // replaced while we were asking
+            if (landing < 0) {
+                Log.e(TAG, "⏭ piece #$bad and the ${last - bad - 1} after it refused " +
+                        "— the link is dead, not a piece")
+                recoverAfterRefusedPieces(status)
+                return@launch
+            }
+            val target = startMs(landing) + 50
+            jumpTo(p, pos, target, landing,
+                "piece #$bad (${startMs(bad)}-${endMs(bad)}ms) refused ($status, found by $how)")
+        }
+        return true
+    }
+
+    private fun jumpTo(p: ExoPlayer, pos: Long, target: Long, landing: Int, what: String) {
+        lastSkipToMs = target
+        lastLandingIndex = landing
+        Log.e(TAG, "⏭ $what — jumping ${target - pos}ms to ${target}ms (skip #$segmentSkips)")
+        showToast("Skipped ${((target - pos + 500) / 1000).coerceAtLeast(1)} s the website couldn't send")
+        p.seekTo(target)
+        p.prepare()
+        armRecoveryWatchdog("segment-skip")
+    }
+
+    /** The skip found no piece that answers: the usual relay, then fresh link, path. */
+    private fun recoverAfterRefusedPieces(status: Int) {
+        if (switchToRelay("SEGMENTS_REFUSED", status)) return
+        refillRetryBudgetIfPlayedOn()
+        if (embedUrl != null && extractRetries < MAX_EXTRACT_RETRIES) {
+            extractRetries++
+            Log.w(TAG, "↻ pieces refused — re-extracting (retry $extractRetries/$MAX_EXTRACT_RETRIES)")
+            relaunchExtraction()
+        } else {
+            abandonSourceWithNotice()
+        }
+    }
+
+    /** Position when the retry budget was last checked; see refillRetryBudgetIfPlayedOn. */
+    private var retryBudgetMarkMs = 0L
+
+    /**
+     * Give the re-extraction budget back once the last recovery has clearly
+     * worked -- two minutes of film played since the previous failure.
+     *
+     * The budget was per film and never refilled, and some links expire every
+     * few minutes (VidFast's lasted ~5 on 2026-12-01). Four renewals is about
+     * 25 minutes, so a relayed film would have been abandoned part-way through
+     * while every renewal was succeeding. Back-to-back failures at one spot
+     * still spend it, so a source that really is dead stops as before.
+     */
+    private fun refillRetryBudgetIfPlayedOn() {
+        val pos = runCatching { player?.currentPosition }.getOrNull() ?: return
+        if (pos - retryBudgetMarkMs >= RETRY_BUDGET_REFILL_MS &&
+            (extractRetries > 0 || deadRedraws > 0)) {
+            recoveryLog("played ${(pos - retryBudgetMarkMs) / 1000}s since the last failure — " +
+                    "retry budget refilled (was $extractRetries/$MAX_EXTRACT_RETRIES)")
+            extractRetries = 0
+            deadRedraws = 0
+        }
+        retryBudgetMarkMs = pos
+    }
     /** Counts 429 back-offs. Separate from extractRetries: a rate limit is not a
      *  failed extraction and must not consume the re-extraction budget. */
     private var rateLimitRetries = 0
@@ -612,17 +770,32 @@ class HlsPlayerActivity : SubtitlePlayerActivity() {
         url: String,
         probeUa: String = ua,
         probeReferer: String = referer,
-    ): Boolean = withContext(Dispatchers.IO) {
+    ): Boolean = probeStreamStatus(url, probeUa, probeReferer) in 200..299
+
+    /**
+     * [probeStreamReachable] with the answer kept: 200 when bytes came back, the
+     * HTTP status when the origin refused, -1 when nothing completed. The status
+     * is what tells "the origin objects to this IP" (403, which the relay fixes)
+     * from "the object is gone" (404, which nothing fixes) -- see relayCanHelp.
+     */
+    private suspend fun probeStreamStatus(
+        url: String,
+        probeUa: String = ua,
+        probeReferer: String = referer,
+    ): Int = withContext(Dispatchers.IO) {
         val source = streamDataSourceFactory(url, probeUa, probeReferer).createDataSource()
         try {
             // position 0, length 2 -> "Range: bytes=0-1". open() returns once the
             // response headers are in and throws on anything outside 2xx, which
             // is the same yes/no the old responseCode check gave.
             source.open(DataSpec.Builder().setUri(url).setPosition(0).setLength(2).build())
-            true
+            200
+        } catch (e: androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) {
+            Log.d(TAG, "probe: candidate answered ${e.responseCode}")
+            e.responseCode
         } catch (e: Exception) {
             Log.d(TAG, "probe: candidate did not answer (${e.javaClass.simpleName}: ${e.message})")
-            false
+            -1
         } finally {
             runCatching { source.close() }
         }
@@ -687,6 +860,48 @@ class HlsPlayerActivity : SubtitlePlayerActivity() {
      */
     private val MAX_DECODER_REBUILDS = 3
 
+    /** Where the last rebuild resumed; -1 before any. */
+    private var lastRebuildPosMs = -1L
+    /** A freeze this close to [lastRebuildPosMs] means the rebuild did not help. */
+    private val SAME_SPOT_MS = 10_000L
+    private var restartAsked = false
+
+    /**
+     * The TV's video decoder is stuck and only a restart of the TV clears it.
+     *
+     * MEASURED 2026-11-30, Fire TV Stick 4K (AFTKM), Megamind at 29:25 with
+     * 126 s buffered: a new player and surface decoded ONE frame and froze
+     * again, every time. The url ladder then ran -- seeks, re-prepares, relay,
+     * re-extract, next source -- for 35 minutes, and every hop resumed at the
+     * same 29:25 on the same stuck decoder. The file was clean and played on
+     * another TV. A frozen picture over a full buffer is never the url's
+     * fault, so the viewer is told the one thing that helps, and the source
+     * chain is NOT moved on (the next website would freeze the same way).
+     * Progress is saved by the normal close, so the film resumes here.
+     */
+    private fun askForTvRestart(why: String) {
+        if (restartAsked) return
+        restartAsked = true
+        val pos = runCatching { player?.currentPosition }.getOrNull()
+        Log.e(TAG, "🧊 $why at ${pos}ms after $decoderRebuilds rebuild(s) — asking for a TV restart")
+        com.example.bluehive.diagnostics.CrashReporter.reportPlaybackError(
+            context = this,
+            errorCodeName = "DECODER_STUCK",
+            message = "decoder frozen with a full buffer; asked the viewer to restart the TV",
+            cause = why,
+            extraMeta = mapOf(
+                "position_ms"     to pos,
+                "decoder_rebuilds" to decoderRebuilds,
+                "buffered_ms"     to runCatching { player?.let { it.bufferedPosition - it.currentPosition } }.getOrNull(),
+                "using_relay"     to usingRelay,
+                "embed_url"       to embedUrl,
+            ),
+        )
+        showToast("The video player stopped responding. Restart your TV device, " +
+                "then play again — your place is saved.")
+        lifecycleScope.launch { delay(5_000); finish() }  // EXIT: not-the-source
+    }
+
     /**
      * New player, new codec, new surface, same url and position.
      *
@@ -697,8 +912,16 @@ class HlsPlayerActivity : SubtitlePlayerActivity() {
      */
     private fun rebuildWithFreshSurface(why: String): Boolean {
         if (decoderRebuilds >= MAX_DECODER_REBUILDS) return false
+        // Frozen again where the last rebuild resumed: the rebuild did not
+        // reach whatever is stuck, and another one will not either.
+        val pos = player?.currentPosition ?: 0L
+        if (lastRebuildPosMs >= 0 && kotlin.math.abs(pos - lastRebuildPosMs) < SAME_SPOT_MS) {
+            Log.e(TAG, "🧊 $why again at ${pos}ms, the spot the last rebuild resumed at — not rebuilding")
+            return false
+        }
+        lastRebuildPosMs = pos
         decoderRebuilds++
-        Log.e(TAG, "🧊 $why — new player and surface at ${player?.currentPosition}ms " +
+        Log.e(TAG, "🧊 $why — new player and surface at ${pos}ms " +
                 "($decoderRebuilds/$MAX_DECODER_REBUILDS)")
         captureResumeState()
         freshSurfaceNext = true
@@ -908,12 +1131,18 @@ class HlsPlayerActivity : SubtitlePlayerActivity() {
                 // never fires and nothing below would otherwise recover.
                 stallWatchdogJob = ExoPlayerConfig.attachStallWatchdog(
                     this, lifecycleScope, TAG,
-                    onDecoderFrozen = { rebuildWithFreshSurface("decoder frozen") },
+                    // A rebuild, or -- when it can't help -- the restart notice.
+                    // Never the url ladder below: a full buffer proves the url.
+                    onDecoderFrozen = {
+                        if (!rebuildWithFreshSurface("decoder frozen")) askForTvRestart("decoder frozen")
+                        true
+                    },
                 ) {
                     // A wedge on a blocked CDN looks like this rather than an
                     // error — the request hangs instead of failing — so the relay
                     // belongs here too.
                     if (switchToRelay("STALL_WEDGED")) return@attachStallWatchdog
+                    refillRetryBudgetIfPlayedOn()
                     if (extractRetries < MAX_EXTRACT_RETRIES) {
                         extractRetries++
                         Log.w(TAG, "↻ wedged on a dead manifest — re-extracting " +
@@ -1152,9 +1381,10 @@ class HlsPlayerActivity : SubtitlePlayerActivity() {
                         // keep the URL, wait, and try it again. Re-extraction cannot
                         // help a rate limit and relaying would move our own server
                         // into the penalty box instead.
-                        val httpStatus = generateSequence(error.cause) { it.cause }
+                        val httpError = generateSequence(error.cause) { it.cause }
                             .filterIsInstance<HttpDataSource.InvalidResponseCodeException>()
-                            .firstOrNull()?.responseCode
+                            .firstOrNull()
+                        val httpStatus = httpError?.responseCode
 
                         if (httpStatus == 429) {
                             if (rateLimitRetries < MAX_RATE_LIMIT_RETRIES) {
@@ -1177,6 +1407,13 @@ class HlsPlayerActivity : SubtitlePlayerActivity() {
                             abandonSourceWithNotice()
                             return
                         }
+
+                        // ── ONE BAD PIECE, NOT A BAD LINK ────────────────────
+                        // See skipBadSegment. 403 and 429 are not here: those
+                        // are about who is asking, which the relay fixes.
+                        if (httpStatus != null &&
+                            (httpStatus == 401 || httpStatus == 404 || httpStatus == 410 || httpStatus >= 500) &&
+                            skipBadSegment(httpStatus, httpError?.dataSpec?.uri)) return
 
                         // ── THE LABEL WAS WRONG, NOT THE STREAM ─────────────
                         //
@@ -1234,9 +1471,7 @@ class HlsPlayerActivity : SubtitlePlayerActivity() {
                         // about it, with the one thing that does help.
                         if (error.errorCode == PlaybackException.ERROR_CODE_TIMEOUT) {
                             if (rebuildWithFreshSurface("player timed out")) return
-                            showToast("The video player stopped responding. " +
-                                    "Restarting your TV device usually fixes this.")
-                            lifecycleScope.launch { delay(3_000); finish() }  // EXIT: not-the-source
+                            askForTvRestart("player timed out")
                             return
                         }
 
@@ -1320,6 +1555,7 @@ class HlsPlayerActivity : SubtitlePlayerActivity() {
                             abandonSourceWithNotice()
                             return
                         }
+                        if (isSourceFailure) refillRetryBudgetIfPlayedOn()
                         if (isSourceFailure && embedUrl != null && extractRetries < MAX_EXTRACT_RETRIES) {
                             extractRetries++
                             Log.w(TAG, "↻ CDN failure — re-extracting for a fresh server (retry $extractRetries/$MAX_EXTRACT_RETRIES)")
@@ -1771,12 +2007,33 @@ class HlsPlayerActivity : SubtitlePlayerActivity() {
             // A 200 from our backend means extraction ran, not that the link serves
             // bytes. Probing costs one ranged request; handing a dead URL to
             // ExoPlayer costs a full connect/read timeout and another error cycle.
-            if (!probeStreamReachable(
-                    body.m3u8,
-                    probeUa = body.user_agent?.takeIf { it.isNotBlank() } ?: ua,
-                    probeReferer = body.referer?.takeIf { it.isNotBlank() } ?: referer,
-                )
-            ) {
+            val probeStatus = probeStreamStatus(
+                body.m3u8,
+                probeUa = body.user_agent?.takeIf { it.isNotBlank() } ?: ua,
+                probeReferer = body.referer?.takeIf { it.isNotBlank() } ?: referer,
+            )
+            // ── REFUSED HERE IS NOT DEAD ─────────────────────────────────────
+            //
+            // MEASURED 2026-12-01, Stripperella s1e2 on VidFast (.225, v740):
+            // VidFast links only serve the IP that extracted them, so the TV
+            // got 403 and played through the relay. The link expired at 6:05
+            // (the CDN answered the relay 401), and both fresh links the server
+            // drew WORKED -- but this probe asked for them directly, got the
+            // same 403, called the source down and walked the chain to two
+            // websites without the episode. A refusal the relay can fix goes
+            // through the relay, exactly as a first start does.
+            if (probeStatus !in 200..299 && relayCanHelp(probeStatus) &&
+                !body.proxy_url.isNullOrBlank()) {
+                body.referer?.takeIf { it.isNotBlank() }?.let { referer = it }
+                body.user_agent?.takeIf { it.isNotBlank() }?.let { ua = it }
+                relayUrl = body.proxy_url
+                usingRelay = false
+                currentM3u8 = body.m3u8
+                noteServer(body)
+                recoveryLog("re-extracted URL refused here ($probeStatus) — relaying it")
+                if (switchToRelay("REEXTRACT_REFUSED", probeStatus)) return@launch
+            }
+            if (probeStatus !in 200..299) {
                 failedStreamUrls += body.m3u8
                 recoveryLog("re-extracted URL does not answer — not handing it to the player")
                 // ── ONE REDRAW, NOT FOUR ─────────────────────────────────────
@@ -2067,6 +2324,18 @@ class HlsPlayerActivity : SubtitlePlayerActivity() {
          * a different signal and a far more expensive one to re-ask.
          */
         private const val MAX_DEAD_REDRAWS = 1
+
+        /** Film played since the last failure that proves the recovery worked. */
+        private const val RETRY_BUDGET_REFILL_MS = 120_000L
+
+        /** Blind 6 s jumps (no piece list to check) per film. Probed skips have no limit. */
+        private const val MAX_BLIND_SKIPS = 10
+
+        /** Pieces after a refused one asked before deciding the link is dead (~30 s). */
+        private const val PROBE_AHEAD = 6
+
+        /** Film that must play after a skip before another skip is allowed. */
+        private const val SKIP_PROOF_MS = 10_000L
         /** How many times a 429 is waited out before the source is abandoned. */
         private const val MAX_RATE_LIMIT_RETRIES = 3
         /** First back-off; doubles each attempt (4s, 8s, 16s = 28s total).

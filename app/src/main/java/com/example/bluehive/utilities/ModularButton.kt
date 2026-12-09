@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.input.key.Key
@@ -106,6 +107,33 @@ data class ModularButtonColors(
     val outlineFocused: Color = Color.Unspecified,
     /** The shadow the face casts onto the strip just under it (drawSecond); unset casts none. */
     val faceShadow: Color = Color.Unspecified,
+    /**
+     * A top-to-bottom fade on the face (Midnight + gold rim, v750): the face
+     * colour at the top, this colour at the bottom. Unset keeps a flat face.
+     */
+    val faceBottom: Color = Color.Unspecified,
+    val faceBottomFocused: Color = Color.Unspecified,
+    /** The edge's width; the source buttons' gold rim is 1.2 dp. */
+    val outlineWidth: Dp = 1.dp,
+    /**
+     * Spotlight face (mock-up 6, v751): an oval pool of light from the top
+     * left, these colours from its centre outwards (0, 45%, 100%). Null keeps
+     * the face flat (or [faceBottom]'s fade).
+     */
+    val spot: List<Color>? = null,
+    val spotFocused: List<Color>? = null,
+    /** The spotlight on a picked (toggled) face; null keeps it flat (Home tabs S4, v762). */
+    val spotToggled: List<Color>? = null,
+    /** A faint honeycomb fading in toward the right of the face (mock-up A, v752). */
+    val honeycomb: Boolean = false,
+    /**
+     * How white the honeycomb gets at the right edge. 16% reads on the blue
+     * and graphite faces; the bright red and purple swallow it (owner, v753),
+     * so they draw it stronger and start the fade earlier.
+     */
+    val honeycombAlpha: Float = 0.16f,
+    /** Where across the face (0..1) the honeycomb starts to fade in. */
+    val honeycombFrom: Float = 0.35f,
 )
 
 // ── The "watch" button palettes ─────────────────────────────────────────────
@@ -143,22 +171,35 @@ data class ModularButtonColors(
  * 0xFFCC0000 face over a 0xFF7A0000 strip.
  */
 val AnimeDubButtonColors = ModularButtonColors(
-    mainDefault   = Color(0xFFAE0000),
-    mainFocused   = Color(0xFFBD2E2E),
-    // Pressed: the same split, darker.
-    mainToggled   = Color(0xFF7D0000),
-    band          = Color(0xFFEA0000),
-    bandFocused   = Color(0xFFEE3333),
-    bandToggled   = Color(0xFFA80000),
-    outline       = Color(0xFFFF4949),
-    outlineFocused = Color(0xFFFF8989),
+    // SPOTLIGHT + HONEYCOMB IN RED (TRIAL, v753, mock-up A1 of
+    // docs/mockups/source-buttons-depth/anime-button-spotlight-honeycomb.html):
+    // the Website buttons' style A at hue 0 -- light FF5C5C from the top left,
+    // D00000 at 45%, 6E0000 at the far corner, honeycomb on the right. Focus
+    // brightens the face ~28%, lifts the edge 35% toward white, strip 15%.
+    // Before (v622-v752): red split top AE0000, band EA0000, edge FF4949,
+    // strip 800000. v754: honeycomb 34% from 20% across (16% from 35% was
+    // lost in the bright red, owner 2026-12-03).
+    // v755: every red at 75% saturation, same lightness ("a bit less
+    // saturated", owner 2026-12-03). v753-v754 at 100%: spot FF5C5C /
+    // D00000 / 6E0000, focused FF7676 / FF0000 / 8D0000, edge E83A3A,
+    // strip 4A0000.
+    honeycomb     = true,
+    honeycombAlpha = 0.22f, // v758 (H2): 22% from 25%; v757 H3 18% from 30%; v756 H4 14% from 35%; v754-v755 34% from 20%
+    honeycombFrom = 0.25f,
+    mainDefault   = Color(0xFFB71A1A),
+    mainFocused   = Color(0xFFDF2020),
+    mainToggled   = Color(0xFF600E0E),
+    spot          = listOf(Color(0xFFEB7070), Color(0xFFB71A1A), Color(0xFF600E0E)),
+    spotFocused   = listOf(Color(0xFFEE8787), Color(0xFFDF2020), Color(0xFF7B1212)),
+    outline       = Color(0xFFD84848),
+    outlineFocused = Color(0xFFE89090),
     // The strip under the face.
-    secondDefault = Color(0xFF800000),
-    secondFocused = Color(0xFF8D1A1A),
+    secondDefault = Color(0xFF420808),
+    secondFocused = Color(0xFF4C0A0A),
     // Selected/pressed strip. Without one every palette here fell back to
     // ModularButtonColors' default 0xFF372B67 -- a PURPLE strip under a red,
     // green or blue button the moment it was toggled.
-    secondToggled = Color(0xFF600000),
+    secondToggled = Color(0xFF300606),
     faceShadow    = Color(0x99000000),
     textUnfocusedToggled = Color(0xFF9E3939),
     textFocused   = Color.White,
@@ -174,17 +215,23 @@ val AnimeDubButtonColors = ModularButtonColors(
  * replaced a flat 0xFF8A1FD6 face over a 0xFF50127D strip.
  */
 val AnimeSubButtonColors = ModularButtonColors(
-    mainDefault   = Color(0xFF551A80),
-    mainFocused   = Color(0xFF744397),
-    mainToggled   = Color(0xFF3A1158),
-    band          = Color(0xFF7628AE),
-    bandFocused   = Color(0xFF9153BE),
-    bandToggled   = Color(0xFF521A7A),
-    outline       = Color(0xFFA45CD8),
-    outlineFocused = Color(0xFFC495E6),
-    secondDefault = Color(0xFF3C125A),
-    secondFocused = Color(0xFF502A6A),
-    secondToggled = Color(0xFF2A0C40),
+    // SPOTLIGHT + HONEYCOMB IN PURPLE (TRIAL, v753, mock-up A1): light A872F0,
+    // 7628AE at 45%, 3A1263 at the far corner, honeycomb on the right; focus
+    // as on the red one. Before (v622-v752): purple split top 551A80, band
+    // 7628AE, edge A45CD8, strip 3C125A. v754: honeycomb 26% from 20% across.
+    honeycomb     = true,
+    honeycombAlpha = 0.14f, // v756 (H4): 14% from 35%; v754-v755 had 26% from 20%
+    honeycombFrom = 0.35f,
+    mainDefault   = Color(0xFF7628AE),
+    mainFocused   = Color(0xFF9733DF),
+    mainToggled   = Color(0xFF3A1263),
+    spot          = listOf(Color(0xFFA872F0), Color(0xFF7628AE), Color(0xFF3A1263)),
+    spotFocused   = listOf(Color(0xFFD792FF), Color(0xFF9733DF), Color(0xFF4A177F)),
+    outline       = Color(0xFF9256CC),
+    outlineFocused = Color(0xFFB891DE),
+    secondDefault = Color(0xFF260B40),
+    secondFocused = Color(0xFF2C0D4A),
+    secondToggled = Color(0xFF1A072C),
     faceShadow    = Color(0x99000000),
     textUnfocusedToggled = Color(0xFF5F3C78),
     textFocused   = Color.White,
@@ -219,6 +266,56 @@ val ButtonLabelShadow = Shadow(
 val SOURCE_LABEL_COLOR = Color(0xFFFFE58A)
 
 val StreamSourceButtonColors = ModularButtonColors(
+    // SPOTLIGHT + HONEYCOMB (TRIAL, v752, mock-up A of
+    // docs/mockups/source-buttons-depth/website-button-spotlight-honeycomb.html):
+    // a soft pool of light from the top left (5571E6 -> 2840AE at 45% ->
+    // 15226A), a faint honeycomb fading in on the right, a 1 dp blue edge, a
+    // dark strip. Focus brightens every part by about 28% (strip 15%), as the
+    // mock-up's focused button does. v751 was the same without the honeycomb.
+    honeycomb     = true,
+    mainDefault   = Color(0xFF2840AE),
+    mainFocused   = Color(0xFF3352DF),
+    mainToggled   = Color(0xFF15226A),
+    spot          = listOf(Color(0xFF5571E6), Color(0xFF2840AE), Color(0xFF15226A)),
+    spotFocused   = listOf(Color(0xFF6D91FF), Color(0xFF3352DF), Color(0xFF1B2C88)),
+    outline       = Color(0xFF4F68CF),
+    outlineFocused = Color(0xFF8FA3F0),
+    secondDefault = Color(0xFF0F1A4D),
+    secondFocused = Color(0xFF111E59),
+    secondToggled = Color(0xFF0A1238),
+    faceShadow    = Color(0x99000000),
+    textUnfocusedToggled = Color(0xFF3C4A78),
+    textFocused   = Color.White,
+    textUnfocused = Color(0xFFD6D6D6),
+)
+
+/** Midnight + gold rim, tried in v750 (2026-12-03), kept to switch back. */
+@Suppress("unused")
+val StreamSourceButtonColorsMidnight = ModularButtonColors(
+    // MIDNIGHT + GOLD RIM (TRIAL, v750, mock-up 7 of
+    // docs/mockups/source-buttons-depth): dark navy fading down to deeper
+    // navy, a 1.2 dp gold edge, a near-black strip. Focus brightens every part
+    // by about 28% (strip 15%), as the mock-up's focused button does.
+    mainDefault   = Color(0xFF18235E),
+    faceBottom    = Color(0xFF0D1440),
+    mainFocused   = Color(0xFF1F2D79),
+    faceBottomFocused = Color(0xFF111A52),
+    mainToggled   = Color(0xFF111A48),
+    outline       = Color(0xFFC9A84E),
+    outlineFocused = Color(0xFFFFD764),
+    outlineWidth  = 1.2.dp,
+    secondDefault = Color(0xFF070B26),
+    secondFocused = Color(0xFF080D2C),
+    secondToggled = Color(0xFF05081C),
+    faceShadow    = Color(0x99000000),
+    textUnfocusedToggled = Color(0xFF3C4A78),
+    textFocused   = Color.White,
+    textUnfocused = Color(0xFFD6D6D6),
+)
+
+/** The look before the Midnight trial (v749 and earlier), kept to switch back. */
+@Suppress("unused")
+val StreamSourceButtonColorsRoyal = ModularButtonColors(
     // ONE COLOUR, BRIGHTER (the user's pick 2026-11-20, mock-up 10 of
     // docs/mockups/source-buttons): the whole face one royal blue, a notch
     // lighter than the old split's band, with a light 1 dp edge and the strip
@@ -1169,11 +1266,27 @@ private fun DrawScope.drawSplit(
         else -> colors.band
     }
     val outline = if (focused && !pressed) colors.outlineFocused else colors.outline
-    if (!band.isSpecified && !outline.isSpecified) return
+    val bottom = if (focused && !pressed && colors.faceBottomFocused.isSpecified) colors.faceBottomFocused else colors.faceBottom
+    val spot = when {
+        pressed -> colors.spotToggled
+        focused && colors.spotFocused != null -> colors.spotFocused
+        else -> colors.spot
+    }
+    if (!band.isSpecified && !outline.isSpecified && !bottom.isSpecified && spot == null) return
     val top = (dimensions.mainYOffset + pressY).toPx()
     val w = dimensions.mainWidth.toPx()
     val h = dimensions.mainHeight.toPx()
     val radius = CornerRadius(dimensions.mainCornerRadius, dimensions.mainCornerRadius)
+    if (spot != null) drawSpot(spot, top, w, h, radius)
+    if (colors.honeycomb) drawHoneycomb(top, w, h, radius, colors.honeycombAlpha, colors.honeycombFrom)
+    if (bottom.isSpecified) {
+        drawRoundRect(
+            brush = Brush.verticalGradient(listOf(bottom.copy(alpha = 0f), bottom), startY = top, endY = top + h),
+            topLeft = Offset(0f, top),
+            size = Size(w, h),
+            cornerRadius = radius,
+        )
+    }
     if (band.isSpecified) {
         val face = Path().apply { addRoundRect(RoundRect(0f, top, w, top + h, radius)) }
         clipPath(face) {
@@ -1181,7 +1294,7 @@ private fun DrawScope.drawSplit(
         }
     }
     if (outline.isSpecified) {
-        val stroke = 1.dp.toPx()
+        val stroke = colors.outlineWidth.toPx()
         drawRoundRect(
             color = outline,
             topLeft = Offset(stroke / 2, top + stroke / 2),
@@ -1189,6 +1302,87 @@ private fun DrawScope.drawSplit(
             cornerRadius = radius,
             style = Stroke(width = stroke),
         )
+    }
+}
+
+/**
+ * The Spotlight face: an oval radial fade centred a quarter of the way along
+ * the top edge, 1.3 face-widths wide and 1.6 face-heights tall (the mock-up's
+ * `radial-gradient(130% 160% at 25% 0%, ...)`), clipped to the face. A circle
+ * squashed vertically, since Brush.radialGradient is round.
+ */
+/** One honeycomb cell's width on the source buttons (13 dp, as in mock-up A). */
+private val HONEY_CELL = 13.dp
+
+/**
+ * Mock-up A's honeycomb: white hexagon outlines (pointy-top, the mock-up's
+ * 24 x 41.57 tile scaled to [HONEY_CELL] wide, 1.3-unit lines), invisible on
+ * the left 35% of the face and fading up to 16% white at the right edge,
+ * clipped to the face. Starts at the face's top-left corner like the CSS
+ * background did.
+ */
+private fun DrawScope.drawHoneycomb(top: Float, w: Float, h: Float, radius: CornerRadius, alpha: Float, from: Float) {
+    val s = HONEY_CELL.toPx() / 24f
+    val tileW = 24f * s
+    val tileH = 41.57f * s
+    val path = Path()
+    var ty = 0f
+    while (ty < h) {
+        var tx = 0f
+        while (tx < w) {
+            val x0 = tx
+            val y0 = top + ty
+            path.moveTo(x0 + 12f * s, y0)
+            path.lineTo(x0 + 24f * s, y0 + 6.93f * s)
+            path.lineTo(x0 + 24f * s, y0 + 20.78f * s)
+            path.lineTo(x0 + 12f * s, y0 + 27.71f * s)
+            path.lineTo(x0, y0 + 20.78f * s)
+            path.lineTo(x0, y0 + 6.93f * s)
+            path.close()
+            path.moveTo(x0 + 12f * s, y0 + 27.71f * s)
+            path.lineTo(x0 + 12f * s, y0 + 41.57f * s)
+            path.moveTo(x0, y0 + 20.78f * s)
+            path.lineTo(x0 - 12f * s, y0 + 27.71f * s)
+            path.moveTo(x0 + 24f * s, y0 + 20.78f * s)
+            path.lineTo(x0 + 36f * s, y0 + 27.71f * s)
+            tx += tileW
+        }
+        ty += tileH
+    }
+    val face = Path().apply { addRoundRect(RoundRect(0f, top, w, top + h, radius)) }
+    clipPath(face) {
+        drawPath(
+            path = path,
+            brush = Brush.horizontalGradient(
+                0f to Color.Transparent,
+                from to Color.Transparent,
+                1f to Color.White.copy(alpha = alpha),
+                startX = 0f,
+                endX = w,
+            ),
+            style = Stroke(width = 1.3f * s),
+        )
+    }
+}
+
+private fun DrawScope.drawSpot(stops: List<Color>, top: Float, w: Float, h: Float, radius: CornerRadius) {
+    val rx = w * 1.3f
+    val ry = h * 1.6f
+    val sy = ry / rx
+    val centre = Offset(w * 0.25f, top)
+    val face = Path().apply { addRoundRect(RoundRect(0f, top, w, top + h, radius)) }
+    clipPath(face) {
+        scale(scaleX = 1f, scaleY = sy, pivot = centre) {
+            drawRect(
+                brush = Brush.radialGradient(
+                    0f to stops[0], 0.45f to stops[1], 1f to stops[2],
+                    center = centre,
+                    radius = rx,
+                ),
+                topLeft = Offset(0f, top),
+                size = Size(w, h / sy),
+            )
+        }
     }
 }
 

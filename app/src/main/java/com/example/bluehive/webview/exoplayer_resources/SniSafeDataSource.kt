@@ -2,6 +2,7 @@ package com.example.bluehive.webview.exoplayer_resources
 
 import android.net.Uri
 import android.util.Log
+import com.example.bluehive.BuildConfig
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
@@ -209,7 +210,8 @@ class SniSafeDataSource(private val direct: DataSource) : DataSource {
         direct.addTransferListener(transferListener)
     }
 
-    override fun open(dataSpec: DataSpec): Long {
+    override fun open(spec: DataSpec): Long {
+        val dataSpec = testTagged(spec)
         uri = dataSpec.uri
         return try {
             direct.open(dataSpec)
@@ -221,6 +223,19 @@ class SniSafeDataSource(private val direct: DataSource) : DataSource {
             }
         }
     }
+
+    /**
+     * LIVE_TEST builds only: relay requests carry X-BH-Test like every other
+     * API call, so Caddy sends them to the TEST API. Without it the player's
+     * relay went to live while the extraction came from test -- MEASURED
+     * 2026-12-02 on VidUp (Digger): test bound the playlist to its residential
+     * exit, live's relay knew nothing of it and got 403. A release build never
+     * sends it.
+     */
+    private fun testTagged(d: DataSpec): DataSpec =
+        if (BuildConfig.LIVE_TEST && d.uri.path?.startsWith("/api/hls/") == true)
+            d.withAdditionalHeaders(mapOf("X-BH-Test" to "1"))
+        else d
 
     /**
      * Re-request the SAME url with one throwaway query parameter, to miss the

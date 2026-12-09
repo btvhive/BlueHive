@@ -104,19 +104,29 @@ internal val filterTabDimensions = ModularButtonDimensions(
  *  TV Shows / Anime tabs (home/HomeStyle.kt RADIO_COLORS; owner, 2026-11-26).
  *  A copy, not a reference: favorites code may not use the home package
  *  (checkDetailsBoundaries). Watch History has a third copy
- *  (sidebarComponents/sidebarhistory.kt BTN_*). Change all three together.
- *  Was its own navy set: face 192C6F, focus 4C63AC, picked 101628. */
+ *  (sidebarComponents/sidebarhistory.kt BTN_*) and Themed Content a fourth
+ *  (themed/rows/ThemedTypeStyle.kt). Change all four together.
+ *  Was its own navy set: face 192C6F, focus 4C63AC, picked 101628.
+ *  HOME SPOTLIGHT (owner's pick A, 2026-12-04, docs/mockups/type-tabs): the
+ *  home tabs' S4 royal-blue Spotlight + soft white edge; Watch History's copy
+ *  matches. Was flat: face 1660F3, focus 5A8EF6, layer 072E7E / 093DA6.
+ *  Themed Content still has the flat set. */
 internal val filterTabColors = ModularButtonColors(
-    mainDefault          = Color(0xFF1660F3),
-    mainFocused          = Color(0xFF5A8EF6),
+    mainDefault          = Color(0xFF2840AE),
+    mainFocused          = Color(0xFF3352DF),
     mainToggled          = Color(0xFF141729),
-    secondDefault        = Color(0xFF072E7E),
-    secondFocused        = Color(0xFF093DA6),
+    secondDefault        = Color(0xFF0F1A4D),
+    secondFocused        = Color(0xFF16246A),
     secondToggled        = Color(0xFF1C1F36),
+    spot                 = listOf(Color(0xFF5571E6), Color(0xFF2840AE), Color(0xFF15226A)),
+    spotFocused          = listOf(Color(0xFF7A92F0), Color(0xFF3352DF), Color(0xFF1B2C88)),
+    spotToggled          = listOf(Color(0xFF303343), Color(0xFF141729), Color(0xFF0C0E19)),
+    outline              = Color(0x24FFFFFF),   // 14% white
+    outlineFocused       = Color(0x38FFFFFF),   // 22% white
     textFocused          = Color.White,
     textUnfocused        = Color.White,
-    textUnfocusedToggled = Color(0xFF5C607A),
-    textToggled          = Color(0xFF5C607A),
+    textUnfocusedToggled = Color(0xFF41445A),
+    textToggled          = Color(0xFF41445A),
     textToggledFocus     = Color.White,
 )
 

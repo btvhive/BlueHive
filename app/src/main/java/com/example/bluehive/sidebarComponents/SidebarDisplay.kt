@@ -11,6 +11,11 @@ import androidx.compose.ui.unit.em
 import com.example.bluehive.BuildConfig
 import com.example.bluehive.utilities.AppTypography
 import com.example.bluehive.versionLine
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -98,6 +103,7 @@ fun HomeScreenSidebarCompose(
     onSettingsClick:     () -> Unit = {},
     onFavoritesClick:    () -> Unit = {},
     onLiveTvClick:       () -> Unit = {},
+    onThemedContentClick: () -> Unit = {},
     onChangelogClick:    () -> Unit = {},   // kept for caller compatibility (Movies/TV Shows removed)
     onHistoryClick:      () -> Unit = {},
 ) {
@@ -160,6 +166,13 @@ fun HomeScreenSidebarCompose(
                 iconRes = R.drawable.livetv,
                 label = "Live TV",
                 onClick = onLiveTvClick,
+            ),
+            // Themed rows (Lifetime, Nostalgia, ...), 2026-11-28: under WATCH.
+            SidebarMenuItem(
+                id = "themedcontent",
+                iconRes = R.drawable.themed_content,
+                label = "Themed Content",
+                onClick = onThemedContentClick,
             ),
             SidebarMenuItem(
                 id = "favorites",
@@ -347,14 +360,16 @@ internal val PANEL_WIDTH         = 190.dp
 private val PANEL_BG             = Color(0xFF0B0D13)
 private val PANEL_EDGE           = Color(0xFF1D2230)
 
-// The hero: avatar 46 dp in a 3 dp dark gap and a 2 dp ring (white; blue on focus).
-private val HERO_AVATAR          = 46.dp
+// The hero: avatar 44 dp in a 3 dp dark gap and a 2 dp ring (white; blue on focus).
+private val HERO_AVATAR          = 44.dp
 private val HERO_GAP             = 3.dp
 private val HERO_RING            = 2.dp
 private val HERO_RING_OFF        = Color.White
 private val HERO_RING_ON         = Color(0xFF60A5FA)
 private val HERO_SUB             = Color(0xFFE5E7EB)
-private val HERO_NAME_SIZE       = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 16.sp, stepSize = 0.5.sp)
+private val SWITCH_FILL_OFF      = Color(0x40000000)   // the button, unfocused: dark glass
+private val SWITCH_EDGE_OFF      = Color(0x59FFFFFF)   // white at 35 %
+private val HERO_NAME_SIZE       = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 15.sp, stepSize = 0.5.sp)
 /** No usable picture: the mock-up's own wash. */
 private val HERO_WASH_FALLBACK   = Brush.linearGradient(listOf(Color(0xFFFB923C), Color(0xFFDC2626), Color(0xFF334155)))
 
@@ -453,8 +468,14 @@ private fun SidebarProfileHero(item: SidebarMenuItem, selected: Boolean, profile
         // Fades into the panel, so the name sits on dark.
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(PANEL_BG.copy(alpha = 0f), PANEL_BG))))
 
-        Column(Modifier.padding(start = 7.dp, end = 12.dp, top = 9.dp, bottom = 12.dp)) {
-            // Ring, dark gap, avatar: 46 + 2 x (3 + 2) = 56 dp.
+        // Design 2 (2026-11-28, docs/mockups/switch-profile/switch-profile-designs.html):
+        // the picture sits lower, with the name and an outlined Switch profile
+        // button to its right; focus fills the button with the row look.
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = 7.dp, end = 10.dp, top = 22.dp, bottom = 12.dp),
+        ) {
+            // Ring, dark gap, avatar: 44 + 2 x (3 + 2) = 54 dp.
             Box(
                 modifier = Modifier
                     .size(HERO_AVATAR + (HERO_GAP + HERO_RING) * 2)
@@ -472,36 +493,63 @@ private fun SidebarProfileHero(item: SidebarMenuItem, selected: Boolean, profile
                     contentScale       = ContentScale.Crop,
                 )
             }
-            Spacer(Modifier.height(1.dp))
-            Column(Modifier.padding(start = 5.dp)) {
+            Spacer(Modifier.width(9.dp))
+            Column {
                 BasicText(
                     text     = profileName.ifBlank { item.label },
-                    style    = TextStyle(color = Color.White, fontSize = 16.sp, fontFamily = AppTypography.interBold),
+                    style    = TextStyle(color = Color.White, fontSize = 15.sp, fontFamily = AppTypography.interBold),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     autoSize = HERO_NAME_SIZE,
                 )
-                Spacer(Modifier.height(2.dp))
-                // Focused, "Switch profile" becomes a blue chip: the row look.
-                Text(
-                    text       = "Switch profile",
-                    color      = if (selected) Color.White else HERO_SUB,
-                    fontSize   = 9.5.sp,
-                    fontFamily = if (selected) AppTypography.interSemiBold else AppTypography.interRegular,
-                    maxLines   = 1,
-                    // Same size either way, so nothing below moves on focus;
-                    // unfocused, the text lines up with the name.
-                    modifier   = if (selected) Modifier
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(ROW_FILL_ON)
-                        .border(1.dp, ROW_EDGE_ON, RoundedCornerShape(5.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                    else Modifier
-                        .offset(x = (-6).dp)
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                )
+                Spacer(Modifier.height(4.dp))
+                SwitchProfileButton(selected)
             }
         }
+    }
+}
+
+/** The always-visible Switch profile button: outlined on the wash, blue on focus.
+ *  Same size either way, so nothing moves on focus. */
+@Composable
+private fun SwitchProfileButton(selected: Boolean) {
+    val shape = RoundedCornerShape(6.dp)
+    val ink = if (selected) Color.White else HERO_SUB
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(shape)
+            .background(if (selected) ROW_FILL_ON else SWITCH_FILL_OFF)
+            .border(1.dp, if (selected) ROW_EDGE_ON else SWITCH_EDGE_OFF, shape)
+            .padding(start = 5.dp, end = 7.dp, top = 2.dp, bottom = 2.dp),
+    ) {
+        SwapIcon(ink, Modifier.size(10.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text       = "Switch profile",
+            color      = ink,
+            fontSize   = 9.sp,
+            fontFamily = AppTypography.interSemiBold,
+            maxLines   = 1,
+        )
+    }
+}
+
+/** Two opposing arrows (the mock-up's 24-unit swap icon), stroked. */
+@Composable
+private fun SwapIcon(color: Color, modifier: Modifier) {
+    Canvas(modifier) {
+        val u = size.width / 24f
+        val stroke = Stroke(width = 2.2f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val path = Path().apply {
+            moveTo(7 * u, 4 * u); lineTo(3 * u, 8 * u); lineTo(7 * u, 12 * u)
+            moveTo(3 * u, 8 * u); lineTo(16 * u, 8 * u)
+            quadraticTo(20 * u, 8 * u, 20 * u, 12 * u)
+            moveTo(17 * u, 20 * u); lineTo(21 * u, 16 * u); lineTo(17 * u, 12 * u)
+            moveTo(21 * u, 16 * u); lineTo(8 * u, 16 * u)
+            quadraticTo(4 * u, 16 * u, 4 * u, 12 * u)
+        }
+        drawPath(path, color, style = stroke)
     }
 }
 

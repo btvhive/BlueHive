@@ -1,6 +1,9 @@
 package com.example.bluehive.favorites
 
 import com.example.bluehive.utilities.SnapEffect
+import com.example.bluehive.utilities.topFade
+import com.example.bluehive.utilities.PAGE_SCRIM
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -83,6 +86,8 @@ internal fun BoxScope.FavoritesGrid(
                 userScrollEnabled = false,
                 modifier          = Modifier
                     .fillMaxSize()
+                    // Cards scrolled up under the buttons fade out (owner, 2026-11-29: as on the Media Catalog).
+                    .topFade(scrim = { if (data.removeMode) Color.Red.copy(alpha = 0.15f) else PAGE_SCRIM }) { if (focus.gridState.firstVisibleItemIndex >= CARDS_PER_ROW) Float.MAX_VALUE else focus.gridState.firstVisibleItemScrollOffset.toFloat() }
                     .graphicsLayer { alpha = if (filter.isAnyDropdownExpanded) 0.08f else 1f }
                     .focusGroup()
                     .onFocusChanged { fs -> focus.hasGridFocus = fs.hasFocus },

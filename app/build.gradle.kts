@@ -579,6 +579,7 @@ val checkMethodSizes by tasks.registering {
             inDetails(origin) || origin.startsWith("com.example.bluehive.favorites.") ||
                 origin.startsWith("com.example.bluehive.home.") ||
                 origin.startsWith("com.example.bluehive.livetv.") ||
+                origin.startsWith("com.example.bluehive.themed.") ||
                 origin.startsWith("com.example.bluehive.utilities.ModularButtonKt")
 
         data class Method(val key: String, val origin: String, val units: Int, val registers: Int)
@@ -632,7 +633,7 @@ val checkMethodSizes by tasks.registering {
                     "(budget $maxUnits / $maxRegisters). Split it -- see the note above checkMethodSizes."
             }
         }
-        logger.lifecycle("checkMethodSizes: largest methods in details/, favorites/, home/, livetv/ and ModularButton (budget $maxUnits units / $maxRegisters registers):")
+        logger.lifecycle("checkMethodSizes: largest methods in details/, favorites/, home/, livetv/, themed/ and ModularButton (budget $maxUnits units / $maxRegisters registers):")
         budgeted.sortedByDescending { it.units }.take(5).forEach { m ->
             logger.lifecycle("  %6d units %4d regs  %s".format(m.units, m.registers, m.key))
         }

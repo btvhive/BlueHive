@@ -148,38 +148,32 @@ internal fun AnimeEpisodeProviderButtons(
 // the list in the same card (AnimeInlineServerList). BACK walks back a step.
 
 /**
- * "Choose a server" after English: the red split (v622) darker -- top, band
- * and strip at 60%, the edge at 70% -- lifted toward white on focus like the
- * rest.
+ * "Choose a server", after English and after Japanese alike: GRAPHITE (TRIAL,
+ * mock-up C2 of docs/mockups/source-buttons-depth/anime-choose-server-colours.html).
+ * A neutral grey Spotlight + honeycomb, so it no longer reads as a darker
+ * copy of Default server. v753 had a 1.4 dp red / purple edge; the owner
+ * wanted it gone (2026-12-03), so v754 has a plain grey 1 dp edge. Before
+ * (v622-v752): the language's split, darker (red top 680000, band 8C0000,
+ * edge B23333, strip 4D0000; purple top 33104D, band 471868, edge 734097,
+ * strip 240B36).
  */
-internal val AnimeDubChooseColors = AnimeDubButtonColors.copy(
-    mainDefault    = Color(0xFF680000),
-    mainFocused    = Color(0xFF832E2E),
-    mainToggled    = Color(0xFF490000),
-    band           = Color(0xFF8C0000),
-    bandFocused    = Color(0xFFA33333),
-    bandToggled    = Color(0xFF620000),
-    outline        = Color(0xFFB23333),
-    outlineFocused = Color(0xFFCD7A7A),
-    secondDefault  = Color(0xFF4D0000),
-    secondFocused  = Color(0xFF5F1A1A),
-    secondToggled  = Color(0xFF360000),
+internal val AnimeChooseColors = AnimeDubButtonColors.copy(
+    mainDefault    = Color(0xFF3A3E4C),
+    mainFocused    = Color(0xFF4A4F61),
+    mainToggled    = Color(0xFF1C1E26),
+    spot           = listOf(Color(0xFF6A6F80), Color(0xFF3A3E4C), Color(0xFF1C1E26)),
+    spotFocused    = listOf(Color(0xFF888EA4), Color(0xFF4A4F61), Color(0xFF242631)),
+    honeycombAlpha = 0.11f,   // v758: fainter (owner); v757 18% from 30%, v753-v756 16% from 35%
+    honeycombFrom  = 0.4f,
+    outline        = Color(0xFF555A6A),
+    outlineFocused = Color(0xFF8E92A0),
+    secondDefault  = Color(0xFF121318),
+    secondFocused  = Color(0xFF15161C),
+    secondToggled  = Color(0xFF0C0D10),
+    textUnfocusedToggled = Color(0xFF5A5E6A),
 )
-
-/** "Choose a server" after Japanese: the purple split, darker the same way. */
-internal val AnimeSubChooseColors = AnimeSubButtonColors.copy(
-    mainDefault    = Color(0xFF33104D),
-    mainFocused    = Color(0xFF583B6D),
-    mainToggled    = Color(0xFF240B36),
-    band           = Color(0xFF471868),
-    bandFocused    = Color(0xFF6C4686),
-    bandToggled    = Color(0xFF321149),
-    outline        = Color(0xFF734097),
-    outlineFocused = Color(0xFFA483BB),
-    secondDefault  = Color(0xFF240B36),
-    secondFocused  = Color(0xFF3A234A),
-    secondToggled  = Color(0xFF190826),
-)
+internal val AnimeDubChooseColors = AnimeChooseColors
+internal val AnimeSubChooseColors = AnimeChooseColors
 
 /** The language's dot: the dub red or the sub purple. */
 internal fun animeAccent(dub: Boolean): Color = if (dub) Color(0xFFFF2020) else Color(0xFFAE50F1)

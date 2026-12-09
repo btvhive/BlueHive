@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Live TV rail icon (v796, Broadcast rail: docs/mockups/live-tv-redesign/live-tv-rail-broadcast-variations.html #7);
+     white on the button's colour tag. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M10,12 A2,2 0 1 0 14,12 A2,2 0 1 0 10,12 Z" android:fillColor="#FFFFFFFF"/>
+    <path android:pathData="M8.6,8.6 A4.8,4.8 0 0 0 8.6,15.4 M15.4,8.6 A4.8,4.8 0 0 1 15.4,15.4 M5.6,5.6 A9,9 0 0 0 5.6,18.4 M18.4,5.6 A9,9 0 0 1 18.4,18.4" android:fillColor="#00000000" android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+</vector>

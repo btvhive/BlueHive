@@ -330,7 +330,8 @@ object ApiClient {
             // extractor, /root/bh-movie-test-20261119). Off in every real build.
             if (BuildConfig.LIVE_TEST && chain.request().url.encodedPath.let {
                     it.startsWith("/api/extract") || it == "/api/sources" || it == "/api/fresh-picks" ||
-                    it == "/api/new-content" || it == "/api/media/browse" }) {   // browse: catalog decades + Lowest Rated (2026-11-23)
+                    it == "/api/new-content" || it == "/api/media/browse" ||   // browse: catalog decades + Lowest Rated (2026-11-23)
+                    it == "/api/themed-content" }) {                            // Themed Content page (2026-11-28)
                 req.header("X-BH-Test", "1")
             }
             // The profile this TV is on ("none" on the picker), so the server can

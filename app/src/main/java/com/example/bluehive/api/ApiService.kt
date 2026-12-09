@@ -559,7 +559,27 @@ data class MediaDetailResponse(
     val youtube_trailer_url: String?,
     val budget:             Long?,
     val revenue:            Long?,
-)
+    // The movie's US subscription / free-with-ads services (the same
+    // watch_providers rows the server's on_streaming flag reads). Any?, like
+    // genres and logos: the server sends it as a STRING holding a JSON array
+    // ('[{"provider_name": "Amazon Prime Video", ...}]'). Typed as a List it
+    // crashed every Continue Watching movie press (v767, 2026-12-04).
+    // Read only through onStreaming below.
+    val watch_providers:    Any? = null,
+) {
+    /** Already on a streaming service, so no "until HD" banner -- the same
+     *  rule as MediaItem.onStreaming for title cards (2026-12-04: Continue
+     *  Watching, Favorites and History opened The Man with the Bag WITH the
+     *  banner because these launches never said so). Never throws: anything
+     *  unreadable counts as "not on streaming", the old behaviour. */
+    val onStreaming: Boolean get() = try {
+        when (val w = watch_providers) {
+            is String     -> w.isNotBlank() && org.json.JSONArray(w).length() > 0
+            is Collection<*> -> w.isNotEmpty()
+            else          -> false
+        }
+    } catch (_: Exception) { false }
+}
 
 
 data class ImdbIdResponse(
@@ -859,6 +879,28 @@ interface BluehiveApiService {
         @Query("limit") limit: Int = 40,
     ): MediaBrowseResponse
 
+    /**
+     * THEMED CONTENT (2026-11-28): every theme in page order with its first
+     * [rowLimit] titles and its counts. The server re-orders every theme once
+     * a day (08:00 UTC, the same for everyone) and moves this profile's
+     * watched or favourited titles to the end.
+     */
+    @GET("/api/themed-content")
+    suspend fun getThemedContent(
+        @Query("profile_id") profileId: Int? = null,
+        @Query("row_limit") rowLimit: Int = 20,
+    ): com.example.bluehive.themed.data.ThemedContentResponse
+
+    /** One theme, paged: the rest of a row, or the full grid behind its ›. */
+    @GET("/api/themed-content")
+    suspend fun getThemePage(
+        @Query("theme") theme: String,
+        @Query("media_type") mediaType: String = "all",  // "all" | "movie" | "tv"
+        @Query("offset") offset: Int = 0,
+        @Query("limit") limit: Int = 40,
+        @Query("profile_id") profileId: Int? = null,
+    ): MediaBrowseResponse
+
     @GET("/api/extract")
     suspend fun extractStream(
         @Query("type")     type:     String,          // "tv" | "movie"
@@ -1104,6 +1146,9 @@ interface BluehiveApiService {
         /** The channels above and below, "a,b": the server readies their links so
          *  Up/Down starts at once. Servers before build o2 ignore it. */
         @Query("warm") warm: String? = null,
+        /** True for the channels page's muted preview: counted apart from watching
+         *  (server build t, 400 per 5 min vs 60). Older servers ignore it. */
+        @Query("preview") preview: Boolean? = null,
     ): Response<LiveSessionResponse>
 
     /** Own profiles plus everyone else's on the same subscription licence.

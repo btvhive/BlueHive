@@ -119,11 +119,25 @@ class AuthActivity : ComponentActivity() {
         // Lives in HostEntitlementRelay on a process-level scope rather than here
         // on lifecycleScope: this activity finishes almost immediately for a
         // returning user, which would cancel the delayed pass before it ran.
-        HostEntitlementRelay.submitWithCatchUp(
-            this,
-            HostEntitlementRelay.extraFrom(intent),
-        )
+        val incoming = HostEntitlementRelay.extraFrom(intent)
 
+        // v797: a TV off for days holds an EXPIRED pass, and sending it put up
+        // "Connection trouble" until Retry (HostEntitlementRelay, "a TV that was
+        // off for days"). Fetch a fresh pass first, then carry on as normal; the
+        // gate below then sees the server's answer to the fresh pass.
+        if (HostEntitlementRelay.needsFreshPassAtLaunch(this, incoming)) {
+            lifecycleScope.launch {
+                HostEntitlementRelay.refreshAtLaunch(this@AuthActivity)
+                if (!isFinishing && !isDestroyed) start()
+            }
+            return
+        }
+        HostEntitlementRelay.submitWithCatchUp(this, incoming)
+        start()
+    }
+
+    /** Everything after the pass is reported: the lock gate, setup, then sign-in or the app. */
+    private fun start() {
         // ── Account-standing gate ─────────────────────────────────────────────
         // Re-entry while the host reports this account inactive lands on the lock
         // screen instead of the app. Decided from the LAST SERVER VERDICT on disk,

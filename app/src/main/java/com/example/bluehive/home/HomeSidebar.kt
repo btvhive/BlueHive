@@ -84,6 +84,10 @@ internal fun BoxScope.HomeSidebar(
             Log.d("SIDEBAR", "Live TV clicked")
             openLiveTvScreen(context, profileId)
         },
+        onThemedContentClick = {
+            Log.d("SIDEBAR", "Themed Content clicked")
+            com.example.bluehive.themed.openThemedContentScreen(context, profileId)
+        },
         onChangelogClick = {
             Log.d("SIDEBAR", "Changelog clicked")
         },

@@ -1748,7 +1748,7 @@ fun ProfileScreen(
         // it wins while locked; leaving mid-commit would strand the selection.
         BackHandler(enabled = inputLocked) { /* swallowed */ }
 
-        BackHandler(enabled = showSignOutConfirm) { showSignOutConfirm = false }
+        BackHandler(enabled = showSignOutConfirm) { com.example.bluehive.BlueHiveApplication.playBackOutSound(); showSignOutConfirm = false }
 
         if (showSignOutConfirm) {
             ConfirmationOverlay(
@@ -1763,6 +1763,9 @@ fun ProfileScreen(
                               (signedInEmail ?: "your account email"),
                 confirmText = "Yes, Sign Out",
                 cancelText  = "No, Cancel",
+                badgeIcon   = com.example.bluehive.R.drawable.ic_overlay_signout,
+                confirmIcon = com.example.bluehive.R.drawable.ic_overlay_signout,
+                cancelIcon  = com.example.bluehive.R.drawable.ic_overlay_stay,
                 onConfirm   = {
                     showSignOutConfirm = false
                     activity?.let { performSignOut(it) }

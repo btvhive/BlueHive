@@ -160,6 +160,8 @@ fun HomeScreenTrailerSectionCompose(
     var playHintCounting by remember { mutableStateOf(false) }
     var showPlayHint     by remember { mutableStateOf(false) }
     val playHintTimer = remember { Animatable(1f) }
+    // Read at draw time by the hint's countdown line, so it never recomposes.
+    val playHintTimerRead: () -> Float = remember { { playHintTimer.value } }
     LaunchedEffect(playHintNonce, playHintCounting) {
         if (playHintNonce == 0) return@LaunchedEffect
         showPlayHint = true
@@ -250,7 +252,7 @@ fun HomeScreenTrailerSectionCompose(
         hitboxFocusRequester.requestFocus()
     }
 
-    // The focus frame turns blue (PANEL_SELECTED_TINT) while the panel is entered, so "on the panel"
+    // The focus frame turns gold since v780, blue before (PANEL_SELECTED_TINT) while the panel is entered, so "on the panel"
     // and "inside it" look different at a glance. The frame art is near-white,
     // so a Modulate tint IS the tint colour, and white leaves it untouched.
     val frameTint by animateColorAsState(
@@ -339,6 +341,7 @@ fun HomeScreenTrailerSectionCompose(
             isTrailerPlaying = isVideoVisible,
             isPaused = shouldPauseAutoCycle,
             raisedCaption = trailerState is TrailerFrameState.Selected,
+            hintFade = trailerState !is TrailerFrameState.UnFocused,
             onTurn = arrowPresses::press,
             onTrailerClick = { trailer ->
                 // NO LINK, NO PLAYER. The overlay below is skipped for a blank
@@ -486,24 +489,35 @@ fun HomeScreenTrailerSectionCompose(
 
         // Remote hints over the picture, last so they draw above the trailer
         // itself. Not focusable and handles no keys, so the focus model above
-        // is untouched.
+        // is untouched. Since v781 (owner) the chip and the gold bar are gone
+        // from this panel: TrailerHintBanner draws the trending-style controls
+        // at the bottom, and PanelHintLayer keeps only the edge arrows.
         val selected = trailerState is TrailerFrameState.Selected
         PanelHintLayer(
-            compact      = if (trailerState is TrailerFrameState.Focused) "to browse" else null,
-            legend       = if (isVideoVisible) (showPlayHint || videoFailed) else selected,
-            legendBrowse = !isVideoVisible,
-            legendClick  = when {
-                isVideoVisible && videoFailed -> null
-                isVideoVisible                -> if (videoPaused) "to play" else "to pause"
-                else                          -> "to play"
-            },
-            legendExit   = if (isVideoVisible) "Close" else "Exit",
+            compact      = null,
+            legend       = false,
+            legendBrowse = false,
+            legendClick  = null,
+            legendExit   = "Exit",
             arrows       = selected && !isVideoVisible,
             arrowScale   = 0.8f,   // 20% smaller than the trending panel's
             arrowPresses = arrowPresses,
-            legendScale  = 0.7f,   // the gold hint bar 30% smaller here (owner's call)
-            timer        = if (isVideoVisible && !videoFailed) ({ playHintTimer.value }) else null,
             modifier     = Modifier
+                .offset(x = viewportX, y = viewportY)
+                .width(viewportW)
+                .height(viewportH)
+        )
+        TrailerHintBanner(
+            focused  = trailerState is TrailerFrameState.Focused && !isVideoVisible,
+            browsing = selected && !isVideoVisible,
+            playing  = isVideoVisible && (showPlayHint || videoFailed),
+            click    = when {
+                videoFailed -> null
+                videoPaused -> "Click to play"
+                else        -> "Click to pause"
+            },
+            timer    = if (isVideoVisible && !videoFailed) playHintTimerRead else null,
+            modifier = Modifier
                 .offset(x = viewportX, y = viewportY)
                 .width(viewportW)
                 .height(viewportH)

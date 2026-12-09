@@ -11,6 +11,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Carries the host's account-standing assertion to our own backend.
@@ -237,7 +239,7 @@ object HostEntitlementRelay {
     private fun applyStanding(context: Context, standing: String, refused: String) {
         val app = context.applicationContext
         val locked = standing == STANDING_INACTIVE
-        if (locked) {
+        if (locked && !launchRefreshing) {
             com.example.bluehive.diagnostics.CrashReporter.noteLockout(
                 app, refused,
                 if (refused == HOST_ENTITLEMENT_CALL) "server answered standing=inactive"
@@ -266,7 +268,9 @@ object HostEntitlementRelay {
         // having it rebuilt underneath them. The idempotency lives there, which
         // is the right place for it — this function should not have to know
         // whether anyone is looking.
-        if (locked) EntitlementLockBus.post()
+        // Not while the launch refresh runs: it decides, and AuthActivity
+        // raises the lock itself if the answer is still inactive.
+        if (locked && !launchRefreshing) EntitlementLockBus.post()
     }
 
     /**
@@ -294,6 +298,12 @@ object HostEntitlementRelay {
      * and puts the lock straight back up.
      */
     fun markInactiveFromServer(refused: String = "unknown request") {
+        if (launchRefreshing) {
+            // The server is refusing the EXPIRED pass this TV last sent; a fresh
+            // one is being fetched right now and will settle it (v797).
+            Log.i(TAG, "403 on $refused during the launch refresh — waiting for the fresh pass")
+            return
+        }
         val ctx = appCtx
         if (ctx == null) {
             Log.w(TAG, "server reported inactive before init() — cannot lock yet")
@@ -389,6 +399,69 @@ object HostEntitlementRelay {
                 standing
             } else null
         }.getOrNull()
+    }
+
+    // ── v797: a TV that was off for days ─────────────────────────────────────
+    //
+    // MEASURED 2026-12-08 16:38 UTC (Fire Stick, row 88): BlueHive opened and
+    // sent the host's SAVED pass, which had expired on 12-06 while the TV was
+    // off. The server answered standing=inactive and refused heartbeat,
+    // foreground and profiles with 403, so the "Connection trouble" screen went
+    // up. Off-Grid Drive minted a fresh pass 6 s later (standing=active), which
+    // is why Retry then opened the profiles. 18 such lockouts in the reports,
+    // every one cleared within seconds.
+    //
+    // So at launch, when the pass in hand has expired (or the last answer on
+    // disk was "inactive"), ask the host for a FRESH pass and wait for the
+    // server's answer before opening anything. A lapsed account still locks:
+    // the fresh pass says inactive and AuthActivity raises the lock screen.
+
+    /** Refused passes this close to expiry are refreshed too. */
+    private const val EXPIRY_MARGIN_MS = 60_000L
+
+    /** The longest the launch waits for a fresh pass before opening anyway. */
+    private const val LAUNCH_REFRESH_MAX_MS = 15_000L
+
+    @Volatile
+    private var launchRefreshing = false
+
+    /**
+     * The pass's own expiry ("exp", seconds), read ONLY to decide whether to ask
+     * the host for a newer one; nothing trusts it. Null when it cannot be read,
+     * which counts as not expired (the old behaviour).
+     */
+    internal fun expiresAtMs(pass: String): Long? = runCatching {
+        val body = pass.split('.').getOrNull(1) ?: return null
+        val json = String(android.util.Base64.decode(body,
+            android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP))
+        org.json.JSONObject(json).optLong("exp", 0L).takeIf { it > 0 }?.times(1000)
+    }.getOrNull()
+
+    /** Should the launch wait for a fresh pass? An expired pass in hand, or a saved "inactive". */
+    fun needsFreshPassAtLaunch(context: Context, incoming: String?): Boolean {
+        val app = context.applicationContext
+        if (isLockedOut(app)) return true
+        val pass = bestAssertion(app, incoming) ?: return false
+        val exp = expiresAtMs(pass) ?: return false
+        return exp <= System.currentTimeMillis() + EXPIRY_MARGIN_MS
+    }
+
+    /**
+     * Fetch a fresh pass from the host and report it (the lock screen's Retry,
+     * run before anything is shown). 403s and "inactive" answers met meanwhile
+     * neither raise the lock nor write lockout reports; the verdict is saved,
+     * and AuthActivity's gate reads it afterwards.
+     */
+    suspend fun refreshAtLaunch(context: Context): String? {
+        val app = context.applicationContext
+        launchRefreshing = true
+        return try {
+            Log.i(TAG, "pass expired or last answer inactive — fetching a fresh one before opening")
+            withContext(Dispatchers.IO) { withTimeoutOrNull(LAUNCH_REFRESH_MAX_MS) { recheckNow(app) } }
+        } finally {
+            launchRefreshing = false
+            lastCheckAt = android.os.SystemClock.elapsedRealtime()
+        }
     }
 
     /**

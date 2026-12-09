@@ -47,16 +47,26 @@ internal val passionFont = AppTypography.passionRegular
  * Was: face 5A6CE2, focus 8693EA, layer 182686 / 1D2FA5.
  */
 internal val RADIO_COLORS = ModularButtonColors(
-    mainDefault          = Color(0xFF1660F3),
-    mainFocused          = Color(0xFF5A8EF6),
+    // S4 (owner, 2026-12-03, docs/mockups/source-buttons-depth/home-tabs-spotlight.html):
+    // the Website buttons' royal-blue Spotlight with the soft white E4 edge.
+    // Was flat: face 1660F3, focus 5A8EF6, layer 072E7E / 093DA6, no edge.
+    mainDefault          = Color(0xFF2840AE),
+    mainFocused          = Color(0xFF3352DF),
     mainToggled          = Color(0xFF141729),
-    secondDefault        = Color(0xFF072E7E),
-    secondFocused        = Color(0xFF093DA6),
+    secondDefault        = Color(0xFF0F1A4D),
+    secondFocused        = Color(0xFF16246A),
     secondToggled        = Color(0xFF1C1F36),
+    spot                 = listOf(Color(0xFF5571E6), Color(0xFF2840AE), Color(0xFF15226A)),
+    spotFocused          = listOf(Color(0xFF7A92F0), Color(0xFF3352DF), Color(0xFF1B2C88)),
+    // The picked tab: a faint light of its own so it doesn't vanish into the page.
+    spotToggled          = listOf(Color(0xFF303343), Color(0xFF141729), Color(0xFF0C0E19)),
+    outline              = Color(0x24FFFFFF),   // 14% white
+    outlineFocused       = Color(0x38FFFFFF),   // 22% white
     textFocused          = Color.White,
     textUnfocused        = Color.White,
-    textUnfocusedToggled = Color(0xFF5C607A),
-    textToggled          = Color(0xFF5C607A),
+    // The picked tab's words, more faded (owner, v763; was 5C607A).
+    textUnfocusedToggled = Color(0xFF41445A),
+    textToggled          = Color(0xFF41445A),
     textToggledFocus     = Color.White,
 )
 

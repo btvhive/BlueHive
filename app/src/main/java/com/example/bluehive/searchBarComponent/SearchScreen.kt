@@ -462,13 +462,16 @@ fun SearchBarScreen(
         // path. A Compose BackHandler registers on the same dispatcher as the
         // activity's callback and, being added later, wins while it is enabled —
         // so the activity only ever sees the presses that RAISE the prompt.
-        BackHandler(enabled = showExitConfirm) { restoreFocusThenDismiss() }
+        BackHandler(enabled = showExitConfirm) { com.example.bluehive.BlueHiveApplication.playBackOutSound(); restoreFocusThenDismiss() }
 
         if (showExitConfirm) {
             ConfirmationOverlay(
                 message     = "Close search and go back to the home screen?",
                 confirmText = "Close search page",
                 cancelText  = "Keep searching",
+                badgeIcon   = com.example.bluehive.R.drawable.ic_overlay_search,
+                confirmIcon = com.example.bluehive.R.drawable.ic_overlay_stay,
+                cancelIcon  = com.example.bluehive.R.drawable.ic_overlay_search,
                 onConfirm   = onExitConfirmed,
                 onCancel    = restoreFocusThenDismiss,
             )

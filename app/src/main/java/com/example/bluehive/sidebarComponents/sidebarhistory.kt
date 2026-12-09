@@ -1,5 +1,6 @@
 package com.example.bluehive.sidebarComponents
 
+import com.example.bluehive.utilities.homeBackdropPainter
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -25,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Text
 import androidx.compose.material3.Icon
 import com.example.bluehive.utilities.AppTypography
+import com.example.bluehive.utilities.topFade
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -94,6 +96,7 @@ import java.util.Locale
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.gestures.animateScrollBy
 import com.example.bluehive.details.moviesdetails.MoviesDetailsScreenCompose
 import com.example.bluehive.details.tvshowdetails.TVShowsDetailsScreenCompose
 import kotlinx.coroutines.async
@@ -405,7 +408,58 @@ private val HISTORY_CONTINUE_TEXT_START_PADDING = 0.dp
 
 
 
-private val HISTORY_ROW_GLOW_WIDTH = 846.dp
+private val HISTORY_ROW_W = 816.5.dp
+private val HISTORY_ROW_GLOW_WIDTH = HISTORY_ROW_W + 29.5.dp   // 846
+private val HISTORY_ROW_H = 48.25.dp
+// The vertical gap between rows: 8 until "3px wider" (owner, 2026-11-30; 14 was one step too far).
+private val HISTORY_ROW_GAP = 11.dp
+// The rows' left edge on the Filter dropdown's (screen x 75 dp): 71.6 left them
+// 3.5 dp out to the left (owner, 2026-11-30).
+private val HISTORY_ROW_START = 75.1.dp
+
+// WHOLE ROWS AT THE TOP (owner, 2026-11-30): Compose's own focus scroll moved
+// the list only as far as the focused row needed, so a ~10 dp scrap of the row
+// above sat under the top fade. Now the list moves itself, by whole rows: the
+// remote keeps one row visible ahead of it (HISTORY_LEAD) going down and up,
+// and the top of the list always starts on a row.
+private const val HISTORY_LEAD = 1
+private val HISTORY_SCROLL = androidx.compose.animation.core.spring<Float>(
+    dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+    stiffness = androidx.compose.animation.core.Spring.StiffnessMedium,
+)
+// Room under the last row so the list can still rest on a whole row at its
+// end: 7 rows show (7 x 48.25 + 6 x 11 = 403.75 of 430), and the last page
+// needs 430 - 403.75 + ~1 under it (it was 10).
+private val HISTORY_LIST_BOTTOM_PAD = 27.dp
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private val HISTORY_NO_FOCUS_SCROLL = object : androidx.compose.foundation.gestures.BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = 0f
+}
+
+/** The list inside never scrolls itself to a focused row; showRow moves it. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun HistoryNoFocusScroll(content: @Composable () -> Unit) {
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides HISTORY_NO_FOCUS_SCROLL,
+        content = content,
+    )
+}
+
+/**
+ * The first row the list should start on for the remote on row [i], or -1 to
+ * stay: [visible] whole rows fit, [first] is where it starts now.
+ */
+internal fun historyFirstRow(i: Int, first: Int, visible: Int, size: Int): Int {
+    val maxFirst = (size - visible).coerceAtLeast(0)
+    val lastSafe = first + visible - 1 - HISTORY_LEAD
+    return when {
+        i > lastSafe -> (i - (visible - 1 - HISTORY_LEAD)).coerceIn(0, maxFirst)
+        i < first + HISTORY_LEAD && first > 0 -> (i - HISTORY_LEAD).coerceIn(0, maxFirst)
+        else -> -1
+    }
+}
 private val HISTORY_ROW_GLOW_HEIGHT = 66.dp
 private val HISTORY_ROW_GLOW_OFFSET_X = 0.dp
 private val HISTORY_ROW_GLOW_OFFSET_Y = 0.dp
@@ -430,9 +484,6 @@ private val DATE_FORMATTER = DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.
 private val GLOW_OUTER_SHAPE = RoundedCornerShape(HISTORY_ROW_GLOW_CORNER_RADIUS)
 private val GLOW_INNER_SHAPE = RoundedCornerShape(8.dp)
 
-private val FADE_TOP_BRUSH = Brush.verticalGradient(
-    colors = listOf(Color.Black.copy(alpha = 0.8f), Color.Transparent)
-)
 private val FADE_BOTTOM_BRUSH = Brush.verticalGradient(
     colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.9f))
 )
@@ -452,16 +503,24 @@ private val SORT_OPTIONS = listOf("Newest", "Oldest", "A–Z", "Z–A", "By Rele
 // TV Shows / Anime tabs (home/HomeStyle.kt RADIO_COLORS) and the Favorites
 // page's (favorites/FavoritesStyle.kt filterTabColors); owner, 2026-11-26.
 // Copies, so change all three together. Was a navy set: 192C6F / 4C63AC / 101628.
-private val BTN_MAIN_DEFAULT   = Color(0xFF1660F3)
-private val BTN_MAIN_FOCUSED   = Color(0xFF5A8EF6)
+// HOME SPOTLIGHT (owner's pick A, 2026-12-04, docs/mockups/type-tabs): the home
+// tabs' S4 royal-blue Spotlight + soft white edge (BTN_SPOT* / BTN_OUTLINE*).
+// Was flat: face 1660F3, focus 5A8EF6, layer 072E7E / 093DA6.
+private val BTN_MAIN_DEFAULT   = Color(0xFF2840AE)
+private val BTN_MAIN_FOCUSED   = Color(0xFF3352DF)
 private val BTN_MAIN_TOGGLED   = Color(0xFF141729)
-private val BTN_SECOND_DEFAULT = Color(0xFF072E7E)
-private val BTN_SECOND_FOCUSED = Color(0xFF093DA6)
+private val BTN_SECOND_DEFAULT = Color(0xFF0F1A4D)
+private val BTN_SECOND_FOCUSED = Color(0xFF16246A)
 private val BTN_SECOND_TOGGLED = Color(0xFF1C1F36)
+private val BTN_SPOT           = listOf(Color(0xFF5571E6), Color(0xFF2840AE), Color(0xFF15226A))
+private val BTN_SPOT_FOCUSED   = listOf(Color(0xFF7A92F0), Color(0xFF3352DF), Color(0xFF1B2C88))
+private val BTN_SPOT_TOGGLED   = listOf(Color(0xFF303343), Color(0xFF141729), Color(0xFF0C0E19))
+private val BTN_OUTLINE        = Color(0x24FFFFFF)   // 14% white
+private val BTN_OUTLINE_FOCUSED = Color(0x38FFFFFF)  // 22% white
 private val BTN_TEXT_UNFOCUSED = Color.White
 private val BTN_TEXT_FOCUSED   = Color.White
-private val BTN_TEXT_UNFOCUSED_TOGGLED = Color(0xFF5C607A)
-private val BTN_TEXT_TOGGLED           = Color(0xFF5C607A)
+private val BTN_TEXT_UNFOCUSED_TOGGLED = Color(0xFF41445A)
+private val BTN_TEXT_TOGGLED           = Color(0xFF41445A)
 private val BTN_TEXT_TOGGLED_FOCUS     = Color.White
 
 
@@ -561,7 +620,7 @@ fun HistoryRow(item: WatchHistoryResponse, modifier: Modifier = Modifier, isFirs
 
     Box(
         modifier = modifier
-            .width(816.5.dp)
+            .width(HISTORY_ROW_W)
             .height(48.25.dp)
             .graphicsLayer {
                 scaleX = scale
@@ -619,7 +678,7 @@ fun HistoryRow(item: WatchHistoryResponse, modifier: Modifier = Modifier, isFirs
             modifier = Modifier
                 .align(Alignment.Center)
                 .offset(x = HISTORY_ROW_GLOW_OFFSET_X, y = HISTORY_ROW_GLOW_OFFSET_Y)
-                .width(816.5.dp + 4.dp)
+                .width(HISTORY_ROW_W + 4.dp)
                 .height(48.25.dp + 4.dp)
                 .background(
                     color = HISTORY_ROW_INNER_GLOW_COLOR,
@@ -810,7 +869,7 @@ fun HistoryScreen(profileId: Int = -1, refreshTrigger: Int = 0) {
 
         // background screen
         Image(
-            painter            = painterResource(id = R.drawable.home_screen),
+            painter            = homeBackdropPainter(),
             contentDescription = null,
             contentScale       = ContentScale.Crop,
             modifier           = Modifier.fillMaxSize(),
@@ -1029,8 +1088,53 @@ fun HistoryScreen(profileId: Int = -1, refreshTrigger: Int = 0) {
 
                 val listState = rememberLazyListState()
 
+                // The row the list starts on (or is sliding to); see historyFirstRow.
+                var firstRow by remember { mutableIntStateOf(0) }
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                val rowPitchPx = with(density) { (HISTORY_ROW_H + HISTORY_ROW_GAP).toPx() }
+                val rowGapPx = with(density) { HISTORY_ROW_GAP.toPx() }
+                // The row the settle step last finished on (it tries each target once).
+                var settledFor by remember { mutableIntStateOf(-1) }
+                fun atRow(target: Int) =
+                    listState.firstVisibleItemIndex == target && listState.firstVisibleItemScrollOffset == 0
+                /** Slides the list so row [target] is at the top, ending exactly on it. */
+                suspend fun slideTo(target: Int) {
+                    // The row's real position when it is laid out (row heights round
+                    // to whole pixels, so pitch x rows drifts ~1 px: v736 stopped a
+                    // pixel short going up and faded the top row's edge).
+                    val info = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == target }
+                    val distance = info?.offset?.toFloat()
+                        ?: (target * rowPitchPx - (listState.firstVisibleItemIndex * rowPitchPx + listState.firstVisibleItemScrollOffset))
+                    if (distance != 0f) listState.animateScrollBy(distance, HISTORY_SCROLL)
+                    if (firstRow == target && !atRow(target)) listState.scrollToItem(target, 0)
+                }
+                fun showRow(i: Int) {
+                    val viewport = listState.layoutInfo.viewportSize.height
+                    if (viewport <= 0) return
+                    // Whole rows that fit (the last one needs no gap under it): 7.
+                    val visible = ((viewport + rowGapPx) / rowPitchPx).toInt().coerceAtLeast(1)
+                    val target = historyFirstRow(i, firstRow, visible, filteredItems.size)
+                    if (target < 0) return
+                    firstRow = target
+                    settledFor = -1
+                    coroutineScope.launch { slideTo(target) }
+                }
+                // If anything else stopped a slide part-way (another scroll took
+                // over), finish it once the list is still: it always rests on a row.
+                LaunchedEffect(listState) {
+                    snapshotFlow { listState.isScrollInProgress }.collect { busy ->
+                        val target = firstRow
+                        if (!busy && settledFor != target && !atRow(target)) {
+                            settledFor = target
+                            slideTo(target)
+                        }
+                    }
+                }
+
                 LaunchedEffect(selectedSort, selectedGenre, selectedFilter) {
                     lastFocusedIndex = 0
+                    firstRow = 0
+                    settledFor = -1
                     listState.scrollToItem(0)
                 }
 
@@ -1077,11 +1181,18 @@ fun HistoryScreen(profileId: Int = -1, refreshTrigger: Int = 0) {
                     }
                 }
 
+                HistoryNoFocusScroll {
                 LazyColumn(
                     state   = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 10.dp, top = 0.dp),
+                    // Rows scrolled up under the dropdowns fade out (owner, 2026-11-30: replaces the
+                    // always-on black fade box, as on the Media Catalog and Favorites).
+                    modifier = Modifier
+                        .fillMaxSize()
+                        // As strong as the top row is cut: the list rests on whole rows
+                        // (showRow), so at rest nothing fades; only a row sliding under does.
+                        .topFade { listState.firstVisibleItemScrollOffset.toFloat() },
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(HISTORY_ROW_GAP),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = HISTORY_LIST_BOTTOM_PAD, top = 0.dp),
                     horizontalAlignment = Alignment.Start,
                 ) {
                     itemsIndexed(filteredItems, key = { _, item -> item.id }) { index, item ->
@@ -1162,6 +1273,7 @@ fun HistoryScreen(profileId: Int = -1, refreshTrigger: Int = 0) {
                                                     putExtra("release_date",        details.release_date ?: "N/A")
                                                     putExtra("logo_url",            logoUrl)
                                                     putExtra("genres",              genresString)
+                                                    putExtra("on_streaming",        details.onStreaming)
                                                     putExtra("PROFILE_ID",          profileId)
                                                     putExtra("SOURCE_SCREEN",       SourceScreen.HISTORY)
                                                 }
@@ -1200,9 +1312,9 @@ fun HistoryScreen(profileId: Int = -1, refreshTrigger: Int = 0) {
                                 }
                             },
                             modifier = Modifier
-                                .padding(start = 71.6.dp)
+                                .padding(start = HISTORY_ROW_START)
                                 .focusRequester(rowFocusRequesters[index])
-                                .onFocusChanged { fs -> if (fs.isFocused) lastFocusedIndex = index }
+                                .onFocusChanged { fs -> if (fs.isFocused) { lastFocusedIndex = index; showRow(index) } }
                                 .then(
                                     if (index == 0) Modifier.focusProperties {
                                         up = filterDropdownFocus
@@ -1212,6 +1324,7 @@ fun HistoryScreen(profileId: Int = -1, refreshTrigger: Int = 0) {
                         )
                     }
                 }
+                }   // closes HistoryNoFocusScroll
 
 
 
@@ -1287,21 +1400,7 @@ fun HistoryScreen(profileId: Int = -1, refreshTrigger: Int = 0) {
                 }
 
 
-                // AFTER
-                // top fade — hidden when filter-empty overlay is showing
-                if (!(filteredItems.isEmpty() && historyItems.isNotEmpty())) {
-                    Box(
-                        modifier = Modifier
-                            .offset(y = (0).dp)
-                            .width(816.5.dp)
-                            .height(50.dp)
-                            .align(Alignment.TopCenter)
-                            .clip(RoundedCornerShape(topStart = 0.dp, topEnd = 0.dp))
-                            .background(
-                                FADE_TOP_BRUSH
-                            )
-                    )
-                }
+                // (The black top fade box went 2026-11-30: the list fades itself, topFade above.)
 
                 // bottom fade
                 Box(
@@ -1400,6 +1499,11 @@ fun HistoryScreen(profileId: Int = -1, refreshTrigger: Int = 0) {
                     secondDefault        = BTN_SECOND_DEFAULT,
                     secondToggled        = BTN_SECOND_TOGGLED,
                     secondFocused        = BTN_SECOND_FOCUSED,
+                    spot                 = BTN_SPOT,
+                    spotFocused          = BTN_SPOT_FOCUSED,
+                    spotToggled          = BTN_SPOT_TOGGLED,
+                    outline              = BTN_OUTLINE,
+                    outlineFocused       = BTN_OUTLINE_FOCUSED,
                     textFocused          = BTN_TEXT_FOCUSED,
                     textUnfocused        = BTN_TEXT_UNFOCUSED,
                     textUnfocusedToggled = BTN_TEXT_UNFOCUSED_TOGGLED,
@@ -1481,6 +1585,11 @@ fun HistoryScreen(profileId: Int = -1, refreshTrigger: Int = 0) {
                     mainFocused          = BTN_MAIN_FOCUSED,
                     secondDefault        = BTN_SECOND_DEFAULT,
                     secondFocused        = BTN_SECOND_FOCUSED,
+                    spot                 = BTN_SPOT,
+                    spotFocused          = BTN_SPOT_FOCUSED,
+                    spotToggled          = BTN_SPOT_TOGGLED,
+                    outline              = BTN_OUTLINE,
+                    outlineFocused       = BTN_OUTLINE_FOCUSED,
                     secondToggled        = BTN_SECOND_TOGGLED,
                     textFocused          = BTN_TEXT_FOCUSED,
                     textUnfocused        = BTN_TEXT_UNFOCUSED,
@@ -1560,6 +1669,11 @@ fun HistoryScreen(profileId: Int = -1, refreshTrigger: Int = 0) {
                     mainFocused          = BTN_MAIN_FOCUSED,
                     secondDefault        = BTN_SECOND_DEFAULT,
                     secondFocused        = BTN_SECOND_FOCUSED,
+                    spot                 = BTN_SPOT,
+                    spotFocused          = BTN_SPOT_FOCUSED,
+                    spotToggled          = BTN_SPOT_TOGGLED,
+                    outline              = BTN_OUTLINE,
+                    outlineFocused       = BTN_OUTLINE_FOCUSED,
                     secondToggled        = BTN_SECOND_TOGGLED,
                     textFocused          = BTN_TEXT_FOCUSED,
                     textUnfocused        = BTN_TEXT_UNFOCUSED,

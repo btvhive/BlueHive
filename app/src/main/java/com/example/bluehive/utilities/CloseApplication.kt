@@ -152,6 +152,7 @@ fun CloseApplicationHandler(
         when {
             showConfirm -> {
                 // Case 1: back while overlay is visible → cancel / dismiss
+                com.example.bluehive.BlueHiveApplication.playBackOutSound()
                 showConfirm = false
             }
             showRowChoice -> {
@@ -160,6 +161,7 @@ fun CloseApplicationHandler(
                 // Without the restore, dismissing would drop focus wherever
                 // Compose decides once the buttons leave the tree, which is not
                 // where the viewer was.
+                com.example.bluehive.BlueHiveApplication.playBackOutSound()
                 showRowChoice = false
                 onRestoreRowFocus?.invoke()
             }
@@ -192,22 +194,32 @@ fun CloseApplicationHandler(
     if (showRowChoice) {
         ChoiceOverlay(
             message   = "Where would you like to go?",
-            leftText  = "Top of Page",
-            rightText = "Open Sidebar",
+            // Open Sidebar first, so it takes focus (owner, v764; was Top of Page first).
+            leftText  = "Open Sidebar",
+            rightText = "Top of Page",
+            subMessage = "Open the menu, or jump back to the tabs at the top.",
+            badgeIcon  = com.example.bluehive.R.drawable.ic_overlay_compass,
+            leftIcon   = com.example.bluehive.R.drawable.ic_overlay_sidebar,
+            rightIcon  = com.example.bluehive.R.drawable.ic_overlay_top,
             onLeft    = {
                 showRowChoice = false
-                onGoToTop?.invoke()
+                onOpenSidebar?.invoke()
             },
             onRight   = {
                 showRowChoice = false
-                onOpenSidebar?.invoke()
+                onGoToTop?.invoke()
             },
         )
     }
 
     if (showConfirm) {
         ConfirmationOverlay(
-            message     = "Are you sure you want to close the app?",
+            // O3 (owner, v765): was "Are you sure you want to close the app?"
+            message     = "Close BlueHive?",
+            subMessage  = "You can pick up where you left off next time.",
+            badgeIcon   = com.example.bluehive.R.drawable.ic_overlay_power,
+            confirmIcon = com.example.bluehive.R.drawable.ic_overlay_power,
+            cancelIcon  = com.example.bluehive.R.drawable.ic_overlay_stay,
             confirmText = "Yes, Close App",
             cancelText  = "No, Stay",
             onConfirm   = {

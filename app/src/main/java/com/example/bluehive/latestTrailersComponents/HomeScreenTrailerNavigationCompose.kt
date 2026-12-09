@@ -57,6 +57,8 @@ fun HomeScreenTrailerNavigationCompose(
     isPaused: Boolean = false,
     // The panel is entered (even while its trailer plays): titles sit top-right.
     raisedCaption: Boolean = false,
+    // The remote controls show at the bottom: each slide draws their fade.
+    hintFade: Boolean = false,
     // Told of each LEFT/RIGHT turn (-1 / +1) the moment it is taken, so the
     // panel can bounce that arrow (PanelHints.ArrowPresses).
     onTurn: (Int) -> Unit = {},
@@ -303,7 +305,8 @@ fun HomeScreenTrailerNavigationCompose(
                             trailer = trailers[i],
                             index = i,
                             total = trailers.size,
-                            raised = raisedCaption
+                            raised = raisedCaption,
+                            hintFade = hintFade
                         )
                     }
                 }

@@ -48,6 +48,11 @@
 -keepclassmembers class com.example.bluehive.models.** {
     <fields>;
 }
+# Themed Content's Gson models live with their screens (2026-11-28). Without
+# this R8 renamed their fields and every load came back empty ("load failed").
+-keep class com.example.bluehive.themed.data.ThemedContentResponse { *; }
+-keep class com.example.bluehive.themed.data.ThemeRow { *; }
+-keep class com.example.bluehive.themed.data.ThemeCounts { *; }
 
 # Keep type signatures & annotations for Retrofit/Gson
 -keepattributes Signature, *Annotation*

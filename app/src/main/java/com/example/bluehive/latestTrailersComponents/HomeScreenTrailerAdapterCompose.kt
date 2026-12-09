@@ -1,6 +1,12 @@
 package com.example.bluehive.latestTrailersComponents
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.alpha
+import com.example.bluehive.trendingComponents.BANNER_FADE
 import androidx.compose.foundation.border
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.graphics.StrokeJoin
@@ -74,6 +80,9 @@ fun HomeScreenTrailerAdapterCompose(
     modifier: Modifier = Modifier,
     // The panel is entered: the title moves to the top-right (PanelCaption).
     raised: Boolean = false,
+    // The remote controls show at the bottom (TrailerHintBanner): draw their
+    // dark fade here, UNDER the caption, so it never darkens the title.
+    hintFade: Boolean = false,
     titleFont: FontFamily = AppTypography.pattayaRegular,
     metaFont: FontFamily = AppTypography.passionRegular
 ) {
@@ -108,6 +117,23 @@ fun HomeScreenTrailerAdapterCompose(
                 .background(TRAILER_SCRIM)
         )
 
+        // The controls' dark fade (v781, trending style), under the caption.
+        val fadeAlpha by animateFloatAsState(
+            targetValue   = if (hintFade) 1f else 0f,
+            animationSpec = tween(250),
+            label         = "trailerHintFade"
+        )
+        if (fadeAlpha > 0f) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(TRAILER_HINT_FADE_H)
+                    .alpha(fadeAlpha)
+                    .background(BANNER_FADE)
+            )
+        }
+
         // Title + subtitle: bottom-left, or top-right while the panel is entered.
         // Was a bottom-left Column capped at 170 dp that wrapped to two lines;
         // PanelCaption keeps each to one line and shrinks it to fit instead.
@@ -115,7 +141,9 @@ fun HomeScreenTrailerAdapterCompose(
             title         = trailer.title,
             subtitle      = trailer.dataTitle,
             raised        = raised,
-            reservedStart = badgesWidth,
+            // The same room in both corners (no resize mid-glide), now also
+            // clear of the bottom-right "Click to browse" (v781).
+            reservedStart = maxOf(badgesWidth, TRAILER_FOCUS_KEYS_RESERVE),
             titleFont     = titleFont,
             metaFont      = metaFont
         )

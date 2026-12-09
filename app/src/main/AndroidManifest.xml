@@ -205,6 +205,16 @@
             android:exported="false"
             android:theme="@style/Theme.BlueHive" />
 
+        <!-- Themed Content (2026-11-28): the rows page and one theme's grid. -->
+        <activity
+            android:name="com.example.bluehive.themed.ThemedContentActivity"
+            android:exported="false"
+            android:theme="@style/Theme.BlueHive" />
+        <activity
+            android:name="com.example.bluehive.themed.ThemeGridActivity"
+            android:exported="false"
+            android:theme="@style/Theme.BlueHive" />
+
 
         <!--
             Workspace lockout screen — shown when the 6-active device cap is hit.

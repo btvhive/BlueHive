@@ -31,7 +31,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.util.UnstableApi
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -85,11 +92,30 @@ import kotlinx.coroutines.delay
  * reloads in place (fresh off-air marks, the Recently watched row) and the
  * cursor returns to the channel just watched.
  */
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 internal fun LiveTvScreen(profileId: Int, resumeTick: Int, onWatch: (LiveTvData.Row, Int) -> Unit) {
     val context = LocalContext.current
     val page = remember { LiveTvPageState() }
     val focus = remember { FocusRequester() }
+    // The Sports & News home's stage preview (LivePreview.kt): stopped before the
+    // full-screen player opens, while the page is in the background, and for good
+    // when the page goes.
+    val scope = rememberCoroutineScope()
+    val preview = remember { LivePreview(context.applicationContext, scope) }
+    val started = rememberStarted()
+    DisposableEffect(preview) { onDispose { preview.release() } }
+    val watch: (LiveTvData.Row, Int) -> Unit = remember(onWatch) { { row, i -> preview.stop(); onWatch(row, i) } }
+    // The list the previewed channel sits in, and its place: its neighbours are warmed too.
+    val near: Pair<List<LiveTvData.Channel>, Int>? = when {
+        !started || page.search.isOpen || page.rows == null -> null
+        page.homeMode -> if (page.home.onRail) null else page.home.columnOf(page.home.column).items to page.home.cursorOf(page.home.column)
+        page.fromHome && !page.picking && !page.onPill -> page.tabRow()?.channels?.let { it to page.focused }
+        else -> null
+    }
+    val target = near?.let { (list, at) -> list.getOrNull(at) }?.takeIf { !LiveGames.upcoming(it, page.nowS) }?.id
+    val warm = near?.let { (list, at) -> LivePreview.neighbours(list, at) }
+    LaunchedEffect(target) { preview.want(target, warm) }
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(attempt) { page.load(context, profileId, keepPlace = false) }
     LaunchedEffect(resumeTick) { if (resumeTick > 0) page.load(context, profileId, keepPlace = true) }
@@ -108,7 +134,7 @@ internal fun LiveTvScreen(profileId: Int, resumeTick: Int, onWatch: (LiveTvData.
             .focusRequester(focus)
             .focusable()
             .onPreviewKeyEvent {
-                page.onKey(it, onWatch, onRetry = { attempt++ }) { state ->
+                page.onKey(it, watch, onRetry = { attempt++ }) { state ->
                     LiveTvData.setLocalState(context, state)
                     page.showLocal(LiveTvData.rebuild(context, profileId), state)
                 }
@@ -126,9 +152,29 @@ internal fun LiveTvScreen(profileId: Int, resumeTick: Int, onWatch: (LiveTvData.
             rows == null -> PageMessage("Loading channels…", retry = false)
             rows.isEmpty() -> PageMessage("No channels right now", retry = true)
             page.search.isOpen -> LiveSearchPage(page.search, page.nowS)
+            page.homeMode -> LiveHomePage(page.home, preview, page.nowS)
+            page.fromHome -> LiveChannelsPage(page, preview)
             else -> LiveGuide(page, rows)
         }
     }
+}
+
+/** True while the page's Activity is started: the preview plays only then. */
+@Composable
+private fun rememberStarted(): Boolean {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var started by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
+    DisposableEffect(lifecycle) {
+        val observer = StartWatcher { started = it }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    return started
+}
+
+private class StartWatcher(private val onChange: (Boolean) -> Unit) : DefaultLifecycleObserver {
+    override fun onStart(owner: LifecycleOwner) = onChange(true)
+    override fun onStop(owner: LifecycleOwner) = onChange(false)
 }
 
 /** What the page shows and where its cursor is. */
@@ -170,6 +216,69 @@ internal class LiveTvPageState {
     var nowS by mutableLongStateOf(System.currentTimeMillis() / 1000)
         private set
 
+    /** The Sports & News home (layout 2, 2026-12-09): its columns, rail and cursor. */
+    val home = LiveHomeState()
+    /** The home is on screen (the guide is, when false). Never for a kids profile. */
+    var homeMode by mutableStateOf(false)
+        private set
+    /** The guide was opened from the home: Back goes back there rather than asking to exit. */
+    var fromHome by mutableStateOf(false)
+        private set
+    /** The rail button that opened the guide, for Back; -1 = it was a See all, back to the columns. */
+    private var homeReturn = -1
+    /**
+     * The channels page the home opens (A3, 2026-12-09: live-tv-channels-page-a3.html):
+     * its folder tabs (every row; News and Local News after Recently watched) and the open one. [focused] is its
+     * cursor; [onPill] is Local News' state line; [picking] its state list.
+     */
+    var tabs by mutableStateOf<List<LiveTvData.Row>>(emptyList())
+        private set
+    var tab by mutableIntStateOf(0)
+        private set
+
+    fun tabRow(): LiveTvData.Row? = tabs.getOrNull(tab)
+
+    /** The channels page on [name] (a rail button, a See all). */
+    private fun openRow(name: String) {
+        val at = LiveHome.tabIndex(tabs, name)
+        if (at < 0) {
+            BlueHiveApplication.playErrorSound()
+            return
+        }
+        homeReturn = if (home.onRail) home.railCursor else -1
+        homeMode = false
+        fromHome = true
+        sport = null
+        tab = at
+        focused = 0
+        onBar = false
+        onPills = false
+        picking = false
+        onPill = tabs[at].name == LocalNews.ROW && tabs[at].channels.isEmpty()
+    }
+
+    private fun backToHome() {
+        BlueHiveApplication.playBackOutSound()
+        if (homeMode) {
+            home.openRail()
+            return
+        }
+        homeMode = true
+        fromHome = false
+        if (homeReturn >= 0) home.openRail(homeReturn)
+    }
+
+    /** What the home's keys ask of the page. */
+    private class HomeActions(
+        private val page: LiveTvPageState,
+        private val onWatch: (LiveTvData.Row, Int) -> Unit,
+    ) : LiveHomeState.Actions {
+        override fun search() = page.search.open()
+        override fun openRow(name: String) = page.openRow(name)
+        override fun watch(column: LiveHome.Column, index: Int) =
+            onWatch(LiveTvData.Row(column.title, column.color, column.items), index)
+    }
+
     fun tick() {
         nowS = System.currentTimeMillis() / 1000
     }
@@ -201,10 +310,22 @@ internal class LiveTvPageState {
     private fun show(context: Context, fresh: List<LiveTvData.Row>, keepPlace: Boolean, quiet: Boolean) {
         val keepRow = rows?.getOrNull(selectedRow)?.name
         val keepId = rows?.getOrNull(selectedRow)?.let { shown(it).channels.getOrNull(focused)?.id }
+        val keepTab = tabRow()?.name
+        val keepTabId = tabRow()?.channels?.getOrNull(focused)?.id
+        val keepFocus = focused
         val keep = keepPlace || quiet
         rows = fresh
+        tabs = LiveHome.tabs(fresh)
         localState = LiveTvData.localState(context)
         failed = false
+        home.update(fresh)
+        if (!keep) {
+            homeMode = LiveHome.available(fresh)
+            fromHome = false
+            home.reset()
+        } else if (homeMode && !LiveHome.available(fresh)) {
+            homeMode = false
+        }
         // A fresh start is All; so is a sport whose games have all ended.
         val games = fresh.firstOrNull { it.name == LiveGames.ROW }?.channels.orEmpty()
         if (!keep || LiveGames.shown(games, sport).isEmpty()) sport = null
@@ -223,6 +344,13 @@ internal class LiveTvPageState {
             onBar = false
             onPill = false
             onPills = false
+        }
+        if (keep && fromHome) {
+            tab = tabs.indexOfFirst { it.name == keepTab }.coerceAtLeast(0)
+            val list = tabRow()?.channels.orEmpty()
+            val want = if (quiet) keepTabId else LiveTvData.lastWatchedId
+            focused = list.indexOfFirst { it.id == want }.takeIf { it >= 0 }
+                ?: keepFocus.coerceIn(0, list.lastIndex.coerceAtLeast(0))
         }
         search.reconcile()
     }
@@ -250,6 +378,15 @@ internal class LiveTvPageState {
             }
             return true
         }
+        // Back on the home's columns opens the rail; in a guide the home opened, it
+        // goes back to the home. On the rail it is the Activity's (Exit / Cancel).
+        // Taken on release, like the search page's.
+        if (code == AndroidKeyEvent.KEYCODE_BACK && !search.isOpen && !picking &&
+            ((homeMode && !home.onRail) || (!homeMode && fromHome))
+        ) {
+            if (event.type == KeyEventType.KeyUp && !native.isCanceled) backToHome()
+            return true
+        }
         if (event.type != KeyEventType.KeyDown) return false
         val rows = rows
         if (rows.isNullOrEmpty()) {
@@ -261,7 +398,9 @@ internal class LiveTvPageState {
             return ExoPlayerConfig.isCenterKey(code)
         }
         if (search.isOpen) return search.onKey(code, native.repeatCount, onWatch)
+        if (homeMode) return home.onKey(code, native.repeatCount, HomeActions(this, onWatch))
         if (picking) return pickKey(code, native.repeatCount, onPickState)
+        if (fromHome) return channelsKey(code, native.repeatCount, onWatch)
         if (onPills) return pillsKey(code, native.repeatCount, rows)
         val row = shown(rows[selectedRow])
         val top = onBar || onPill
@@ -331,6 +470,46 @@ internal class LiveTvPageState {
         return true
     }
 
+    /**
+     * The channels page: Up/Down channels, Left/Right the tabs (the list follows),
+     * Click watches. Local News has its state line over the list: Up from its
+     * first station, Click opens the state list. Back (above) goes to the home.
+     */
+    private fun channelsKey(code: Int, repeat: Int, onWatch: (LiveTvData.Row, Int) -> Unit): Boolean {
+        val row = tabRow() ?: return false
+        when (code) {
+            AndroidKeyEvent.KEYCODE_DPAD_UP -> when {
+                onPill -> Unit
+                focused > 0 -> { focused--; BlueHiveApplication.playHoverSound() }
+                row.name == LocalNews.ROW -> { onPill = true; BlueHiveApplication.playHoverSound() }
+            }
+            AndroidKeyEvent.KEYCODE_DPAD_DOWN -> when {
+                onPill -> if (row.channels.isNotEmpty()) { onPill = false; BlueHiveApplication.playHoverSound() }
+                focused < row.channels.lastIndex -> { focused++; BlueHiveApplication.playHoverSound() }
+            }
+            AndroidKeyEvent.KEYCODE_DPAD_LEFT -> if (tab > 0) moveTab(tab - 1)
+            AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> if (tab < tabs.lastIndex) moveTab(tab + 1)
+            else -> {
+                if (!ExoPlayerConfig.isCenterKey(code)) return false
+                if (repeat == 0) {
+                    BlueHiveApplication.playClickSound()
+                    when {
+                        onPill -> openPick()
+                        focused <= row.channels.lastIndex -> onWatch(row, focused)
+                    }
+                }
+            }
+        }
+        return true
+    }
+
+    private fun moveTab(to: Int) {
+        tab = to
+        focused = 0
+        onPill = tabs[to].name == LocalNews.ROW && tabs[to].channels.isEmpty()
+        BlueHiveApplication.playTitleCardNavigation()
+    }
+
     private fun enterPills(rows: List<LiveTvData.Row>) {
         val pills = LiveGames.pills(rows[selectedRow].channels)
         pillCursor = pills.indexOfFirst { it.sport == sport }.coerceAtLeast(0)
@@ -387,7 +566,10 @@ internal class LiveTvPageState {
     /** A state was just picked: the rebuilt rows, Local News on its first station. */
     fun showLocal(fresh: List<LiveTvData.Row>, state: String) {
         rows = fresh
+        tabs = LiveHome.tabs(fresh)
+        tab = tabs.indexOfFirst { it.name == LocalNews.ROW }.coerceAtLeast(0)
         localState = state
+        home.update(fresh)
         val row = fresh.indexOfFirst { it.name == LocalNews.ROW }.coerceAtLeast(0)
         selectedRow = row
         focused = 0

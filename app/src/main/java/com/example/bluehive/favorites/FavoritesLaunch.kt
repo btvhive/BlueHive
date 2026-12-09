@@ -51,6 +51,7 @@ internal object FavoritesLaunch {
             add(DetailsExtra.Text("release_date", details.release_date ?: "N/A"))
             add(DetailsExtra.Text("logo_url", logoUrl))
             add(DetailsExtra.Text("genres", genresString))
+            add(DetailsExtra.Flag("on_streaming", details.onStreaming))
             add(DetailsExtra.Whole("PROFILE_ID", profileId))
             add(DetailsExtra.Text("SOURCE_SCREEN", SourceScreen.FAVORITES))
         } else buildList {

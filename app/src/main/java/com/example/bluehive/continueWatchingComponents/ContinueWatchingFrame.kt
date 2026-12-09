@@ -529,7 +529,7 @@ fun HomeScreenContinueWatchingCompose(
     val listWidth   = 183.75.dp
     val listHeight  = 169.dp
 
-    // Blue (PANEL_SELECTED_TINT) while inside the list, matching the Latest Trailers and Highest
+    // Gold since v780, blue before (PANEL_SELECTED_TINT) while inside the list, matching the Latest Trailers and Highest
     // Trending panels (PanelHints.kt), so all three home panels say "you are
     // inside me" the same way. The frame art is near-white, so a Modulate tint
     // IS the colour, and white leaves it untouched. Follows frameState through
@@ -780,6 +780,7 @@ fun HomeScreenContinueWatchingCompose(
                                                 putExtra("release_date",        details.release_date ?: "N/A")
                                                 putExtra("logo_url",            logoUrl)
                                                 putExtra("genres",              genresString)
+                                                putExtra("on_streaming",        details.onStreaming)
                                                 putExtra("PROFILE_ID",          profileId)
                                             }
                                         } else {

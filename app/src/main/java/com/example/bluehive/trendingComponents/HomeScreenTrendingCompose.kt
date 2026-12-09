@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -84,8 +85,8 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.ColorFilter
 import com.example.bluehive.homeScreenSectionRules.ArrowPresses
-import com.example.bluehive.homeScreenSectionRules.PANEL_SELECTED_TINT
 import com.example.bluehive.homeScreenSectionRules.PanelHintLayer
+import com.example.bluehive.homeScreenSectionRules.PANEL_SELECTED_TINT
 
 // ─────────────────────────────────────────────────────────────────────────────
 // State
@@ -115,6 +116,10 @@ sealed class TrendingFrameState {
 // carousel, which must match or a slide stops short of the edge.
 private val TRENDING_VIEWPORT_W = 389.dp
 private val TRENDING_VIEWPORT_H = 218.7.dp
+
+// The edge arrows' size in design 10H·1: 44 px in the 1.5 px/dp mock-up =
+// 29.3 dp, of PanelHints' full 52 dp disc.
+private const val TRENDING_ARROW_SCALE = 29.33f / 52f
 
 // Hoisted gradient — single allocation for the lifetime of the process.
 // Brush.verticalGradient inside a composable allocates on every recompose.
@@ -210,8 +215,8 @@ private fun TrendingItemAdapterCompose(
         }
 
         // TOP-RIGHT HAS NO BADGE. The score badge that sat here was removed on
-        // request, and the corner now belongs to the remote hints: "Click to
-        // browse" while the panel is focused (PanelHints.kt). item.voteAverage is still carried on the
+        // request, and the corner now belongs to the info banner's clock while
+        // the panel is entered (TrendingInfoBanner). item.voteAverage is still carried on the
         // model and still populated from the detail fetch below.
     }
 }
@@ -300,12 +305,17 @@ private fun TrendingNavigationCompose(
     // Told of each LEFT/RIGHT turn (-1 / +1) the moment it is taken, so the
     // panel can bounce that arrow (PanelHints.ArrowPresses).
     onTurn: (Int) -> Unit = {},
+    // Where the carousel is heading, written here so the info banner
+    // (TrendingInfoBanner) names the title and "#n of N" while the panel is
+    // entered. A state, not a callback: see the note above DpadTileIcon.
+    indexOut: MutableIntState? = null,
     onItemClick: (TrendingItem) -> Unit = {},
 ) {
     val context          = LocalContext.current
     val interaction      = remember { MutableInteractionSource() }
 
     var currentIndex     by remember  { mutableIntStateOf(0) }
+    SideEffect { indexOut?.intValue = currentIndex }
     var lastNavTime      by remember { mutableLongStateOf(0L) }
 
     var shownIndex       by remember  { mutableIntStateOf(0) }
@@ -571,8 +581,10 @@ fun HomeScreenTrendingCompose(
     }
 
     // ── Remote hints (PanelHints.kt) ─────────────────────────────────────────
-    // Blue (PANEL_SELECTED_TINT) while entered, exactly as the trailer panel: near-white frame art,
-    // so a Modulate tint IS the colour and white leaves it untouched.
+    // Tinted while entered: near-white frame art, so a Modulate tint IS the
+    // colour and white leaves it untouched. Gold here since v772 (owner, with
+    // design 10H·1); since v780 PANEL_SELECTED_TINT is that gold on all three
+    // home panels (trailers, trending, Continue Watching).
     val frameTint by animateColorAsState(
         targetValue   = if (trendingState is TrendingFrameState.Selected) PANEL_SELECTED_TINT else Color.White,
         animationSpec = tween(250),
@@ -581,6 +593,9 @@ fun HomeScreenTrendingCompose(
 
     // Each LEFT/RIGHT turn of the carousel bounces that arrow (PanelHints.kt).
     val arrowPresses = remember { ArrowPresses() }
+
+    // Where the carousel is, for the info banner's "#n of N" and title.
+    val carouselIndex = remember { mutableIntStateOf(0) }
 
     // ── Layout dimensions — mirror HRC frame pattern, adjust to taste ────────
     //
@@ -636,6 +651,7 @@ fun HomeScreenTrendingCompose(
             isInteractive = trendingState is TrendingFrameState.Selected,
             isPaused      = isPaused,
             onTurn        = arrowPresses::press,
+            indexOut      = carouselIndex,
             // trendingItem is TrendingItem here — fetch full details before navigating
             onItemClick   = { trendingItem ->
                 if (detailsJob.value?.isActive == true) return@TrendingNavigationCompose
@@ -797,16 +813,34 @@ fun HomeScreenTrendingCompose(
 
         // Remote hints over the picture, above the carousel (zIndex 5). Not
         // focusable and handles no keys, so the focus model above is untouched.
+        //
+        // DESIGN 10H·1 (owner's pick, 2026-12-04, docs/mockups/trending-hints):
+        // the info banner (TrendingInfoBanner) replaces the pulsing "Click to
+        // browse" chip and the gold-edged bar. PanelHintLayer now only draws
+        // the bouncing edge arrows, at the mock-up's 44 px = 29.3 dp (was 52).
         val selected = trendingState is TrendingFrameState.Selected
         PanelHintLayer(
-            compact      = if (trendingState is TrendingFrameState.Focused) "to browse" else null,
-            legend       = selected,
+            compact      = null,
+            legend       = false,
             legendBrowse = true,
-            legendClick  = "to open",
+            legendClick  = null,
             legendExit   = "Exit",
             arrows       = selected,
+            arrowScale   = TRENDING_ARROW_SCALE,
             arrowPresses = arrowPresses,
             modifier     = Modifier
+                .offset(x = viewportX, y = viewportY)
+                .width(viewportW)
+                .height(viewportH)
+                .zIndex(6f)
+        )
+        TrendingInfoBanner(
+            focused  = trendingState is TrendingFrameState.Focused,
+            selected = selected,
+            total    = items.size,
+            index    = carouselIndex.intValue,
+            item     = items.getOrNull(carouselIndex.intValue),
+            modifier = Modifier
                 .offset(x = viewportX, y = viewportY)
                 .width(viewportW)
                 .height(viewportH)

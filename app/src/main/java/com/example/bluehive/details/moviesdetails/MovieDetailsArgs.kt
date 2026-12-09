@@ -67,7 +67,10 @@ class MovieDetailsArgs(
         trailerUrl = trailerUrl,
         genres = genres?.split(", ")?.map { it.trim() },
         similarItems = null,
-        whereToWatch = null
+        whereToWatch = null,
+        // Kept across "More like this" and Back, so a streaming movie never
+        // gains the "until HD" banner on the way back to it.
+        onStreaming = onStreaming,
     )
 
     companion object {
