@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
@@ -199,6 +200,17 @@ fun FavoritesScreen(profileId: Int = -1, refreshTrigger: Int = 0) {
                     )
             )
 
+            // Scroll bar in the margin left of the grid (v820; Home's design 4). Over
+            // the bottom fade (crisp, as on Home), under the Leave / Remove questions.
+            com.example.bluehive.utilities.GridScrollBar(
+                state    = focus.gridState,
+                columns  = CARDS_PER_ROW,
+                modifier = Modifier.offset(x = 13.dp, y = gridOffsetY + 6.dp),
+                length   = 386.dp,
+                bump     = { data.scrollBump },
+                alpha    = { if (filter.isAnyDropdownExpanded) 0.08f else 1f },
+            )
+
         }   // closes else if (!isLoading)
 
         // ── Remove mode confirmation overlay ──────────────────────────────────
@@ -212,6 +224,15 @@ fun FavoritesScreen(profileId: Int = -1, refreshTrigger: Int = 0) {
                 gridFocusRequesters = gridFocusRequesters,
                 acceptChangesFocus  = acceptChangesFocus,
                 undoChangesFocus    = undoChangesFocus,
+            )
+        }
+
+        // ── Back from the grid: Close Page / Top of Page (owner, v799) ───────
+        if (data.showLeave) {
+            com.example.bluehive.utilities.LeavePageOverlay(
+                pageName = "Favorites",
+                onTop    = { data.showLeave = false; filterDropdownFocus.requestFocus() },
+                onStay   = { data.showLeave = false; focus.requestCardFocus(focus.focusedGridIndex) },
             )
         }
 

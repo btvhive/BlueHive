@@ -65,6 +65,7 @@ import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 import com.example.bluehive.api.extractStreamAwait
 import com.example.bluehive.webview.hls.HlsPlayerActivity
+import com.example.bluehive.webview.hls.HlsPlayerActivity.Companion.PROGRESS_HEARTBEAT_MS
 import com.example.bluehive.webview.hls.SubtitlePlayerActivity
 import com.example.bluehive.webview.hls.UpNextDirector
 import com.example.bluehive.webview.hls.originFromReferer
@@ -100,6 +101,15 @@ class MiruroPlayerActivity : SubtitlePlayerActivity() {
     // details screen when it launched us — see onIsPlayingChanged below. One row per
     // launch; the flag stops pause/resume re-logging.
     private var watchLogged = false
+
+    // ── Progress heartbeat (v831) ────────────────────────────────────────────
+    // The TV-show player's, on this player too: until v831 the row's id was
+    // discarded here, so every anime row kept position 0 and the server never
+    // saw an episode near its end -- the next episode's pre-load for Up Next
+    // (warmup.py on the server) runs off this heartbeat.
+    /** Row id from logWatchHistory -- the handle progress/stop are addressed to. */
+    private var watchId: Int? = null
+    private var progressJob: kotlinx.coroutines.Job? = null
 
     // ── Direct-first playback, HLS relay as fallback ────────────────────────────
     // We play the CDN URL directly and only route through /api/hls/proxy if that
@@ -255,7 +265,7 @@ class MiruroPlayerActivity : SubtitlePlayerActivity() {
 
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                ApiClient.bluehiveApi.logWatchHistory(
+                val row = ApiClient.bluehiveApi.logWatchHistory(
                     WatchHistoryRequest(
                         profile_id     = profileId,
                         media_tmdb_id  = mediaId,
@@ -267,7 +277,9 @@ class MiruroPlayerActivity : SubtitlePlayerActivity() {
                         episode_name   = epName,
                     )
                 )
-                Log.d(sCRAPE, "✅ Watch history logged on PLAYBACK: tmdb=$mediaId S$season E$episode ($source)")
+                watchId = row.id
+                startProgressHeartbeat()
+                Log.d(sCRAPE, "✅ Watch history logged on PLAYBACK: tmdb=$mediaId S$season E$episode ($source) id=${row.id}")
             } catch (e: Exception) {
                 Log.w(sCRAPE, "⚠️ Watch-history log failed (non-fatal): ${e.message}")
             }
@@ -1067,7 +1079,58 @@ class MiruroPlayerActivity : SubtitlePlayerActivity() {
         finish()
     }
 
+    /**
+     * Report the playback position every PROGRESS_HEARTBEAT_MS while playing,
+     * with the episode's length and the track -- as HlsPlayerActivity does.
+     * The player is read on the main thread (lifecycleScope), the POST is not.
+     */
+    private fun startProgressHeartbeat() {
+        progressJob?.cancel()
+        val audio = if (intent.getStringExtra("AUDIO")?.equals("dub", ignoreCase = true) == true) "dub" else "sub"
+        progressJob = lifecycleScope.launch {
+            while (true) {
+                delay(PROGRESS_HEARTBEAT_MS)
+                val id = watchId ?: continue
+                val positionSec = runCatching {
+                    if (player?.isPlaying == true) player?.currentPosition else null
+                }.getOrNull()?.takeIf { it > 0 }?.let { (it / 1000).toInt() } ?: continue
+                val durationSec = runCatching {
+                    player?.takeIf { !it.isCurrentMediaItemLive }?.duration
+                }.getOrNull()?.takeIf { it > 0 }?.let { (it / 1000).toInt() }
+                runCatching {
+                    kotlinx.coroutines.withContext(Dispatchers.IO) {
+                        ApiClient.bluehiveApi.updateWatchProgress(
+                            id, com.example.bluehive.api.WatchProgressRequest(positionSec, durationSec, audio)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Close the watch session with a final position. Detached scope: this runs
+     * from onDestroy, where lifecycleScope is already cancelled.
+     */
+    private fun stopWatchSession() {
+        progressJob?.cancel()
+        progressJob = null
+        val id = watchId ?: return
+        watchId = null
+        val positionSec = runCatching { player?.currentPosition }
+            .getOrNull()?.takeIf { it > 0 }?.let { (it / 1000).toInt() } ?: 0
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching {
+                ApiClient.bluehiveApi.stopWatchHistory(
+                    id, com.example.bluehive.api.WatchProgressRequest(positionSec)
+                )
+            }
+        }
+    }
+
     override fun onDestroy() {
+        // Before releasePlayer: the final position is read from the player.
+        stopWatchSession()
         // Applied HERE because the player is already released, so no request
         // is in flight and the engine can be shut down properly. Rebuilding
         // mid-playback leaked engines until Cronet stopped building at all.

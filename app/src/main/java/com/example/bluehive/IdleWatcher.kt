@@ -212,6 +212,10 @@ object IdleWatcher {
      */
     @Volatile private var lastInputAt = SystemClock.elapsedRealtime()
 
+    /** Milliseconds since the last key press or touch. Home builds its rows
+     *  only while nobody is pressing (ShelfStack, "ROWS STAY BUILT", v824). */
+    fun msSinceInput(): Long = SystemClock.elapsedRealtime() - lastInputAt
+
     /**
      * Which surfaces currently report playing. A SET rather than a boolean because
      * two can overlap during a hand-off (details screen -> player), and because a

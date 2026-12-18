@@ -1,5 +1,7 @@
 package com.example.bluehive.details.tvshowdetails
 
+import com.example.bluehive.details.shared.anime.blockFocusWhileSnapping
+import com.example.bluehive.details.shared.anime.rememberEpisodeSnap
 import android.annotation.SuppressLint
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*

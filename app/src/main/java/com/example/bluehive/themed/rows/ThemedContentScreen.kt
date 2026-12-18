@@ -45,7 +45,9 @@ import com.example.bluehive.themed.data.fetchThemePage
 import com.example.bluehive.themed.data.openTitleDetails
 import com.example.bluehive.themed.openThemeGridScreen
 import com.example.bluehive.themed.shared.ThemedEmptyState
-import com.example.bluehive.themed.shared.backLeaves
+import com.example.bluehive.themed.shared.LeaveQuestion
+import com.example.bluehive.themed.shared.LeaveQuestionOverlay
+import com.example.bluehive.themed.shared.backAsks
 import com.example.bluehive.utilities.topFade
 import com.example.bluehive.utilities.AppTypography
 import androidx.compose.ui.focus.FocusRequester
@@ -82,6 +84,8 @@ internal fun ThemedContentScreen(profileId: Int, onBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var loaded by remember { mutableStateOf(false) }
     var focusRow by remember { mutableIntStateOf(0) }
+    /** Down on the last row: the scroll bar's end bump (v820). */
+    var scrollBump by remember { mutableIntStateOf(0) }
     var onHeader by remember { mutableStateOf(false) }
     var navigating by remember { mutableStateOf(false) }
     var lastNav by remember { mutableStateOf(0L) }
@@ -89,6 +93,7 @@ internal fun ThemedContentScreen(profileId: Int, onBack: () -> Unit) {
     // ALL MEDIA / MOVIES / TV SHOWS beside the title (ThemedTypeButtons).
     var show by remember { mutableStateOf("all") }
     var onButtons by remember { mutableStateOf(false) }
+    val leave = remember { LeaveQuestion() }
     var themes by remember { mutableStateOf<List<ThemeRow>>(emptyList()) }
     var pickSeq by remember { mutableIntStateOf(0) }
     val typeRequesters = remember { TYPE_OPTIONS.associate { it.first to FocusRequester() } }
@@ -245,7 +250,15 @@ internal fun ThemedContentScreen(profileId: Int, onBack: () -> Unit) {
         }
     }
 
-    Box(Modifier.fillMaxSize().backLeaves(onBack)) {
+    /** Back to the card or header the viewer was on, without moving the row. */
+    fun stayPut() {
+        val r = rows.getOrNull(focusRow) ?: return
+        runCatching { if (onHeader) r.headRequester.requestFocus() else r.requester(r.col).requestFocus() }
+    }
+
+    // BACK (owner, v799): from the rows it asks Close Page / Top of Page; from
+    // the type buttons (already the top) it still leaves at once.
+    Box(Modifier.fillMaxSize().backAsks(leave, atTop = { onButtons || rows.isEmpty() }, onBack = onBack, onStay = ::stayPut)) {
         Image(homeBackdropPainter(), null, contentScale = ContentScale.Crop,
               modifier = Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
@@ -323,6 +336,8 @@ internal fun ThemedContentScreen(profileId: Int, onBack: () -> Unit) {
                                         if (ri < rows.size - 1 && !coolingDown()) {
                                             BlueHiveApplication.playHoverSound()
                                             focusCard(ri + 1, rows[ri + 1].col)
+                                        } else if (ri >= rows.size - 1) {
+                                            scrollBump++                  // the last row (v820)
                                         }
                                         true
                                     }
@@ -364,5 +379,17 @@ internal fun ThemedContentScreen(profileId: Int, onBack: () -> Unit) {
                 .height(60.dp)
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f))))
         )
+
+        // Scroll bar left of the rows' frame pieces (v820; Home's design 4). Over the
+        // bottom fade (crisp, as on Home), under the Leave question.
+        com.example.bluehive.utilities.ShelfScrollBar(
+            count    = rows.size,
+            index    = focusRow,
+            modifier = Modifier.offset(x = 4.dp, y = ROWS_AREA_Y + 8.dp),   // 2 until "2 px to the right" (owner, v822)
+            length   = 430.dp,
+            bump     = { scrollBump },
+        )
+
+        LeaveQuestionOverlay(leave, "Themed Content", onTop = ::focusTypeButtons, onStay = ::stayPut)
     }
 }

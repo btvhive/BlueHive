@@ -74,7 +74,8 @@ internal fun BoxScope.FavoritesGrid(
                         if (data.removeMode) {
                             data.showDeleteConfirm = true
                         } else {
-                            filterDropdownFocus.requestFocus()
+                            // Asks Close Page / Top of Page (owner, v799); was straight to the top.
+                            data.showLeave = true
                         }
                         true
                     } else false

@@ -27,12 +27,22 @@ object NewContent {
     /** "movie:123" / "tv:456" -> (label, detail); read by MediaCard (state, so cards update when it arrives). */
     private val tabs = mutableStateMapOf<String, Pair<String, String?>>()
 
+    /** Same keys -> the server's whole item (new_kind, new_season, new_finale...), so
+     *  any card -- search, Favorites, Continue Watching -- can draw the New Episodes
+     *  row's tags (owner 2026-12-16: the same design everywhere). */
+    private val newItems = mutableStateMapOf<String, MediaItem>()
+
     private data class Entry(val day: LocalDate, val items: List<MediaItem>)
     private val cache = HashMap<String, Entry>()
 
-    /** Both types, so a card on any tab or in search can show its tab. */
+    /** Which keys each list filled, so a day's refresh clears only its own. */
+    private val owned = HashMap<String, List<String>>()
+
+    /** All lists, so a card on any tab or in search can show its tab. "anime"
+     *  (2026-12-16): Japanese animation series, for the anime tab's tags only --
+     *  keyed as "tv:", never part of the New Episodes row (page() reads "tv"). */
     suspend fun ensureLoaded() {
-        items("movie"); items("tv")
+        items("movie"); items("tv"); items("anime")
     }
 
     /** The New Releases row's page [page] (all titles, no cap), tabs hidden. Null on failure. */
@@ -45,6 +55,9 @@ object NewContent {
     /** The tab for a card anywhere but the New Releases row, or null. */
     fun tabFor(item: MediaItem): Pair<String, String?>? = tabs[key(item.mediaType, item.tmdbId)]
 
+    /** The server's new-content item for this title (its new_* fields), or null. */
+    fun newItemFor(mediaType: String?, tmdbId: Int): MediaItem? = newItems[key(mediaType, tmdbId)]
+
     private suspend fun items(type: String): List<MediaItem>? {
         val today = LocalDate.now()
         cache[type]?.takeIf { it.day == today }?.let { return it.items }
@@ -56,8 +69,14 @@ object NewContent {
         }
         val shown = eligible(got, today)
         cache[type] = Entry(today, shown)
-        tabs.keys.filter { it.startsWith("$type:") }.forEach { tabs.remove(it) }
-        shown.forEach { tabs[key(type, it.tmdbId)] = it.newLabel!! to it.newDetail }
+        val keyType = if (type == "anime") "tv" else type
+        owned[type]?.forEach { tabs.remove(it); newItems.remove(it) }
+        val keys = shown.map { key(keyType, it.tmdbId) }
+        shown.forEachIndexed { i, it ->
+            tabs[keys[i]] = it.newLabel!! to it.newDetail
+            newItems[keys[i]] = it
+        }
+        owned[type] = keys
         Log.e(TAG, "new content ($type): ${shown.size} titles, newest ${shown.firstOrNull()?.title}")
         return shown
     }

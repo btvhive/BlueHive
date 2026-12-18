@@ -1,5 +1,11 @@
 package com.example.bluehive.details.tvshowdetails
 
+import com.example.bluehive.details.shared.anime.EpisodeSnapState
+import com.example.bluehive.details.shared.anime.AnimeCardStep
+import com.example.bluehive.details.shared.anime.RowSnapState
+import com.example.bluehive.details.shared.anime.SNAP_DURATION_MS
+import com.example.bluehive.details.shared.anime.STEP_FOCUS_HOLD_MS
+import com.example.bluehive.details.shared.anime.animeCardStep
 import com.example.bluehive.testutil.MainSource
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -82,14 +88,14 @@ class AnimeServerChoiceTest {
     }
 
     @Test
-    fun `the TV page draws no second overlay, the movie page keeps its own`() {
+    fun `neither page draws a second overlay (the movie page since v828)`() {
         val overlays = MainSource.code("details/shared/playback/PlaybackOverlays.kt")
         assertTrue(overlays.contains("anime.showDefaultPrompt && !serverChoiceInCard"))
         assertTrue(overlays.contains("anime.serverOptions.isNotEmpty() && !serverChoiceInCard"))
         val tv = MainSource.code("details/tvshowdetails/TvShowDetailsScreen.kt")
         assertTrue(tv.contains("AnimeServerOverlays(anime, dongleRegular, serverChoiceInCard = true)"))
         val movie = MainSource.code("details/moviesdetails/MovieDetailsScreen.kt")
-        assertTrue(movie.contains("AnimeServerOverlays(anime, dongleRegular)"))
+        assertTrue(movie.contains("AnimeServerOverlays(anime, dongleRegular, serverChoiceInCard = true)"))
     }
 
     @Test
@@ -119,14 +125,14 @@ class AnimeServerChoiceTest {
         assertEquals(2, Regex("""snap\.holdFocusForStep\(\); anime\.onPromptBack\(\)""").findAll(card).count())
         assertTrue(card.contains("snap.holdFocusForStep(); anime.onChooseServer()"))
         assertEquals(3, Regex("""onFocusTaken\s*=\s*\{ snap\.stepFocused\(\) \}""").findAll(card).count())
-        val snapCode = MainSource.code("details/tvshowdetails/EpisodeSnap.kt")
+        val snapCode = MainSource.code("details/shared/anime/EpisodeSnap.kt")
         val block = snapCode.substringAfter("internal fun Modifier.blockFocusWhileSnapping(")
         assertTrue(block.substringBefore(".focusGroup()").contains("snap.stepping"))
     }
 
     @Test
     fun `the list shows seven servers, each with the server icon (v588)`() {
-        val buttons = MainSource.code("details/tvshowdetails/EpisodeAnimeButtons.kt")
+        val buttons = MainSource.code("details/shared/anime/AnimeServerChoice.kt")
         assertTrue(buttons.contains("INLINE_SERVER_ROWS_SHOWN = 7"))
         val row = buttons.substringAfter("private fun InlineServerRow(").substringBefore("\n}\n")
         assertTrue(row.contains("heldPainter(R.drawable.server)"))

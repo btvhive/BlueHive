@@ -58,7 +58,9 @@ import com.example.bluehive.themed.shared.PAGE_TITLE_X
 import com.example.bluehive.themed.shared.PAGE_TITLE_Y
 import com.example.bluehive.themed.shared.TAGLINE_COLOR
 import com.example.bluehive.themed.shared.ThemedEmptyState
-import com.example.bluehive.themed.shared.backLeaves
+import com.example.bluehive.themed.shared.LeaveQuestion
+import com.example.bluehive.themed.shared.LeaveQuestionOverlay
+import com.example.bluehive.themed.shared.backAsks
 import com.example.bluehive.utilities.topFade
 import com.example.bluehive.utilities.AppTypography
 import kotlinx.coroutines.android.awaitFrame
@@ -94,7 +96,10 @@ internal fun ThemeGridScreen(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var focused by remember { mutableIntStateOf(-1) }
+    /** Down on the grid's last row: the scroll bar's end bump (v820). */
+    var scrollBump by remember { mutableIntStateOf(0) }
     var gridHasFocus by remember { mutableStateOf(false) }
+    val leave = remember { LeaveQuestion() }
     var navigating by remember { mutableStateOf(false) }
     val pages = remember { HashSet<Int>() }
     val mutex = remember { Mutex() }
@@ -187,7 +192,11 @@ internal fun ThemeGridScreen(
         runCatching { buttons[k]?.requestFocus() }
     }
 
-    Box(Modifier.fillMaxSize().backLeaves(onBack)) {
+    val stayPut = { if (focused >= 0) runCatching { requester(focused).requestFocus() } }
+
+    // BACK (owner, v799): from the grid it asks Close Page / Top of Page; from
+    // the buttons (already the top) it still leaves at once.
+    Box(Modifier.fillMaxSize().backAsks(leave, atTop = { !gridHasFocus }, onBack = onBack, onStay = { stayPut() })) {
         Image(homeBackdropPainter(), null, contentScale = ContentScale.Crop,
               modifier = Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
@@ -275,7 +284,7 @@ internal fun ThemeGridScreen(
                                             val moved = when {
                                                 t < total -> focusItem(t)
                                                 i / COLUMNS < (total - 1) / COLUMNS -> focusItem(total - 1)
-                                                else -> false
+                                                else -> { scrollBump++; false }   // the last row (v820)
                                             }
                                             if (moved) BlueHiveApplication.playTitleCardNavigation()
                                             true
@@ -307,5 +316,20 @@ internal fun ThemeGridScreen(
                 .height(65.dp)
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f))))
         )
+
+        // Scroll bar in the margin left of the grid (v820; Home's design 4). Over
+        // the bottom fade (crisp, as on Home), under the Leave / Remove questions.
+        // Not over the empty state (the grid has left the screen then).
+        if (total > 0) {
+            com.example.bluehive.utilities.GridScrollBar(
+                state    = grid,
+                columns  = COLUMNS,
+                modifier = Modifier.offset(x = 13.dp, y = GRID_Y + 10.dp),
+                length   = 420.dp,
+                bump     = { scrollBump },
+            )
+        }
+
+        LeaveQuestionOverlay(leave, title, onTop = { focusButtons() }, onStay = { stayPut() })
     }
 }

@@ -395,6 +395,8 @@ fun MediaCatalogScreen(profileId: Int = -1) {
     // ── Grid focus state (ABSOLUTE INDEX) ─────────────────────────────────────
     var hasGridFocus     by remember { mutableStateOf(false) }
     var focusedAbsIndex  by remember { mutableIntStateOf(-1) }
+    /** Back from the grid asked Close Page / Top of Page (owner, v799). */
+    var showLeave        by remember { mutableStateOf(false) }
     var lastNavTime      by remember { mutableLongStateOf(0L) }
 
     val gridState = rememberLazyGridState()
@@ -1038,7 +1040,8 @@ fun MediaCatalogScreen(profileId: Int = -1) {
                 .height(gridHeight)
                 .onPreviewKeyEvent { event ->
                     if (event.type == KeyEventType.KeyDown && event.key == Key.Back) {
-                        searchBarFocus.requestFocus()
+                        // Asks Close Page / Top of Page (owner, v799); was straight to the top.
+                        showLeave = true
                         true
                     } else false
                 },
@@ -1211,6 +1214,18 @@ fun MediaCatalogScreen(profileId: Int = -1) {
                 .height(65.dp)
                 .background(scrimBrush)
         )
+
+        // No scroll bar here (owner, v823): it came in v820 with Favorites and
+        // Themed Content and was taken out again.
+
+        // ── Back from the grid: Close Page / Top of Page (owner, v799) ───────
+        if (showLeave) {
+            com.example.bluehive.utilities.LeavePageOverlay(
+                pageName = "Media Catalog",
+                onTop    = { showLeave = false; searchBarFocus.requestFocus() },
+                onStay   = { showLeave = false; gridFocusRequesters[focusedAbsIndex]?.requestFocus() },
+            )
+        }
     }
 }
 

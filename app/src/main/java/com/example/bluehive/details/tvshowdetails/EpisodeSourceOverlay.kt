@@ -1,5 +1,19 @@
 package com.example.bluehive.details.tvshowdetails
 
+import com.example.bluehive.details.shared.anime.EpisodeSnapState
+import com.example.bluehive.details.shared.anime.EpisodeSnapRenderer
+import com.example.bluehive.details.shared.anime.episodeSnapCard
+import com.example.bluehive.details.shared.layout.DETAILS_CARD_EDGE
+import com.example.bluehive.details.shared.layout.DETAILS_CARD_FACE
+import com.example.bluehive.details.shared.layout.DETAILS_CARD_SCALE
+import com.example.bluehive.details.shared.layout.DETAILS_CARD_SHAPE
+import com.example.bluehive.details.shared.layout.DETAILS_CARD_WIDTH
+import com.example.bluehive.details.shared.layout.DetailsCardHeader
+import com.example.bluehive.details.shared.anime.AnimeCardStep
+import com.example.bluehive.details.shared.anime.AnimeInlineServerList
+import com.example.bluehive.details.shared.anime.AnimeServerStepLabel
+import com.example.bluehive.details.shared.anime.animeCardStep
+import com.example.bluehive.details.shared.anime.rowSnap
 import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -46,16 +60,12 @@ import kotlinx.coroutines.delay
 // fading into the card under the title, then the overview and the Watch
 // buttons two by two. Sizes are the approved mockup's (scratchpad
 // ep_overlay_mock.py / ep_overlay_b.py, b1(12)).
-private val OVERLAY_WIDTH = 400.dp
-/** The whole card drawn at 85% of the mockup's size (the user's call, 2026-10-27). */
-private const val OVERLAY_SCALE = 0.85f
-private val OVERLAY_SHAPE = RoundedCornerShape(10.dp)
-private val OVERLAY_EDGE = Color(0xFF343648)
-// The app's background black, 0B0B0B, with no blue in it (the user's call,
-// 2026-10-27; was the dark grey-blue 0xFF12131C, then 0A0A0C). The still
-// fades into it too.
-private val OVERLAY_FACE = Color(0xFF0B0B0B)
-private val OVERLAY_STILL_HEIGHT = 190.dp
+// The frame is shared with the movie page's anime card since v830 -- see DetailsCard.
+private val OVERLAY_WIDTH = DETAILS_CARD_WIDTH
+private const val OVERLAY_SCALE = DETAILS_CARD_SCALE
+private val OVERLAY_SHAPE = DETAILS_CARD_SHAPE
+private val OVERLAY_EDGE = DETAILS_CARD_EDGE
+private val OVERLAY_FACE = DETAILS_CARD_FACE
 
 /** The Watch buttons: the movie page's, 162 dp wide, two to a row. */
 private val SOURCE_BUTTON_WIDTH = 162.dp
@@ -68,33 +78,6 @@ private val SOURCE_BUTTON_HEIGHT = 40.dp  // face + the strip under it
  * row (anime) squashed the focus glow to the button's height.
  */
 private val SOURCE_BUTTON_ROOM = 55.8.dp
-
-/** Which step of the anime flow the card shows (v585): the server choice lives in the card. */
-internal enum class AnimeCardStep { Language, Pair, List }
-
-/**
- * The step the anime flow asks for. The pair stays while "Visiting the site
- * to list its servers…" runs, so the language row does not flash up behind
- * the loading screen.
- */
-internal fun animeCardStep(
-    isAnime: Boolean,
-    showServerPicker: Boolean,
-    hasServers: Boolean,
-    showDefaultPrompt: Boolean,
-    checkingServers: Boolean,
-): AnimeCardStep = when {
-    !isAnime -> AnimeCardStep.Language
-    showServerPicker && hasServers -> AnimeCardStep.List
-    showDefaultPrompt || checkingServers -> AnimeCardStep.Pair
-    else -> AnimeCardStep.Language
-}
-
-/** The still fades into the card from 45% of its height down, as in the mockup. */
-private val StillFade = Brush.verticalGradient(
-    0.45f to Color.Transparent,
-    1.00f to OVERLAY_FACE,
-)
 
 /**
  * The episode still at full size. The server stores w300 (300 px wide) for the
@@ -495,47 +478,16 @@ private fun EpisodeOverlayHeader(
     airDate: String,
     passionFont: FontFamily,
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(OVERLAY_STILL_HEIGHT)
-    ) {
-        AsyncImage(
-            model = stillUrl,
-            contentDescription = title,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
-        Box(Modifier.fillMaxSize().background(StillFade))
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 20.dp, end = 20.dp, bottom = 3.dp)
-        ) {
-            Text(
-                text = title,
-                fontFamily = passionFont,
-                fontSize = 22.sp,
-                lineHeight = 22.sp,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                // The Watch buttons' label shadow -- see ButtonLabelShadow.
-                style = TextStyle(shadow = ButtonLabelShadow),
-            )
-            Text(
-                text = listOfNotNull(
-                    "Season $season",
-                    "Episode $episodeNumber",
-                    airDate.takeIf { it.isNotBlank() },
-                ).joinToString("  ·  "),
-                fontFamily = AppTypography.interSemiBold,
-                fontSize = 9.5.sp,
-                color = Color(0xFFBEC0CD),
-                modifier = Modifier.padding(top = 2.dp),
-            )
-        }
-    }
+    DetailsCardHeader(
+        imageUrl = stillUrl,
+        title = title,
+        meta = listOfNotNull(
+            "Season $season",
+            "Episode $episodeNumber",
+            airDate.takeIf { it.isNotBlank() },
+        ).joinToString("  ·  "),
+        passionFont = passionFont,
+    )
 }
 
 /** The "Play / from Website N" buttons, two to a row; focus starts on the first. */

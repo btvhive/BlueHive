@@ -16,8 +16,8 @@ import org.junit.Test
 
 /**
  * Moving between the home screen's rows is a bit faster since v550 (owner,
- * 2026-10-31): a shorter gap between moves and a stiffer slide, with the row
- * title still landing between two presses.
+ * 2026-10-31) and again since v824 (2026-12-17): a shorter gap between moves
+ * and a stiffer slide, with the row title still landing between two presses.
  */
 class ShelfNavSpeedTest {
 
@@ -25,7 +25,7 @@ class ShelfNavSpeedTest {
 
     @Test
     fun `a move can follow the last sooner, and the slide is quicker`() {
-        assertEquals(380L, SHELF_NAV_COOLDOWN_MS)
+        assertEquals(250L, SHELF_NAV_COOLDOWN_MS)
         assertTrue(SHELF_SLIDE_STIFFNESS > Spring.StiffnessMediumLow && SHELF_SLIDE_STIFFNESS < Spring.StiffnessMedium)
         assertTrue(code.contains("if (now - lastShelfNavTime < SHELF_NAV_COOLDOWN_MS) return false"))
         assertTrue(code.contains("stiffness = SHELF_SLIDE_STIFFNESS,"))

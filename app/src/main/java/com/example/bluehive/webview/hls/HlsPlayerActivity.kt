@@ -2359,7 +2359,7 @@ class HlsPlayerActivity : SubtitlePlayerActivity() {
          * 20s of re-watching. Cheap — one tiny POST per interval per playing
          * device, and only while something is actually playing.
          */
-        private const val PROGRESS_HEARTBEAT_MS = 20_000L
+        internal const val PROGRESS_HEARTBEAT_MS = 20_000L
 
         /**
          * How long a recovery attempt gets to actually produce playback before it

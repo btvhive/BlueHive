@@ -22,16 +22,19 @@ object FreshPicks {
     const val ROW_SIZE = 40
 
     private data class Entry(val profileId: Int, val endsAt: Instant?, val items: List<MediaItem>)
-    private val cache = HashMap<MediaType, Entry>()
+    private val cache = HashMap<String, Entry>()
 
-    /** The two pages of the row, from one fetch. Null on failure (the caller falls back). */
-    suspend fun page(mediaType: MediaType, page: Int, pageSize: Int, profileId: Int): List<MediaItem>? {
+    /** The two pages of the row, from one fetch. Null on failure (the caller falls back).
+     *  [kind] overrides the server's media_type: "anime_tv" / "anime_movie" feed the anime
+     *  tab's Popular Series / Popular Movies rows (2026-12-17). */
+    suspend fun page(mediaType: MediaType, page: Int, pageSize: Int, profileId: Int,
+                     kind: String? = null): List<MediaItem>? {
         val now = Instant.now()
-        val hit = cache[mediaType]?.takeIf { e ->
+        val type = kind ?: if (mediaType == MediaType.TV_SHOWS) "tv" else "movie"
+        val hit = cache[type]?.takeIf { e ->
             e.profileId == profileId && (e.endsAt == null || now.isBefore(e.endsAt))
         }
         val entry = hit ?: run {
-            val type = if (mediaType == MediaType.TV_SHOWS) "tv" else "movie"
             val resp: MediaBrowseResponse = try {
                 ApiClient.bluehiveApi.getFreshPicks(type, profileId.takeIf { it > 0 }, ROW_SIZE)
             } catch (e: Exception) {
@@ -40,7 +43,7 @@ object FreshPicks {
             }
             val e = Entry(profileId, parseInstant(resp.windowEndsAt), resp.items)
             if (e.items.isEmpty()) return null
-            cache[mediaType] = e
+            cache[type] = e
             Log.e(TAG, "fresh picks ($type): ${e.items.size} titles, new set at ${e.endsAt}")
             e
         }

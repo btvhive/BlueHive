@@ -337,10 +337,15 @@ object SourceCatalog {
     /**
      * The next source to try after [afterName], or null to stop.
      *
-     * WALKS DOWN ONLY, never wrapping. The order is a preference list, so a
-     * viewer who deliberately picked the last entry has already rejected
-     * everything above it — looping back to the top would override that choice
-     * rather than help with it.
+     * GOES ROUND THE WHOLE LIST (owner, 2026-12-17; v827): down from the one
+     * that failed, then back to the top -- pressed Website 3 tries 3, 4, 1, 2.
+     * A viewer who pressed a lower button has not rejected the ones above it;
+     * they may simply have pressed the wrong one, and a website that failed
+     * the last episode may work on this one. Until v827 the walk went down
+     * only, so a press on the last website had no fallback at all.
+     *
+     * [tried]: the sources this chain has already tried (and [afterName]),
+     * never offered again, so the lap ends where it began instead of looping.
      *
      * Skips anything marked failover=false, and anything the app cannot extract
      * through the backend, so a source added to the config that needs client
@@ -353,10 +358,11 @@ object SourceCatalog {
         season: Int,
         episode: Int,
         afterName: String,
+        tried: Collection<String> = emptyList(),
         canExtract: (String) -> Boolean,
     ): Source? {
         val chain = sources(context, mediaType, tmdbId, season, episode)
-        return nextInChainFrom(chain, afterName, canExtract)
+        return nextInChainFrom(chain, afterName, tried, canExtract)
     }
 
     /**
@@ -370,22 +376,31 @@ object SourceCatalog {
     internal fun nextInChainFrom(
         chain: List<Source>,
         afterName: String,
+        tried: Collection<String> = emptyList(),
         canExtract: (String) -> Boolean,
     ): Source? {
         val i = chain.indexOfFirst { it.name.equals(afterName, true) }
         if (i < 0) return null
-        return chain.drop(i + 1).firstOrNull { it.failover && canExtract(it.name) }
+        val done = tried.mapTo(HashSet()) { it.trim().lowercase() }
+        done += afterName.trim().lowercase()
+        return lapFrom(chain, i).firstOrNull {
+            it.failover && canExtract(it.name) && it.name.trim().lowercase() !in done
+        }
     }
+
+    /** Everything after index [i], then round from the top to just before it. */
+    private fun lapFrom(chain: List<Source>, i: Int): List<Source> =
+        chain.drop(i + 1) + chain.take(i)
 
     /**
      * How many sources a chain that starts at [firstName] can try in all -- the
      * "of 4" in the loading screen's "Browsing source 2 of 4".
      *
      * EXACTLY THE ATTEMPTS THE CHAIN CAN MAKE, not the length of the list: the
-     * pressed source, plus every entry below it that [nextInChainFrom] would
-     * accept, capped at [maxAttempts]. Counting the whole list would promise
-     * attempts that can never happen -- "trying 1 of 4" for a viewer who picked
-     * the last source -- and the count would stop short of its own total.
+     * pressed source, plus every other entry [nextInChainFrom] would accept on
+     * its lap round the list, capped at [maxAttempts]. Counting entries it
+     * skips would promise attempts that can never happen, and the count would
+     * stop short of its own total.
      */
     fun plannedAttempts(
         context: Context?,
@@ -411,8 +426,8 @@ object SourceCatalog {
         if (!enabled) return 1
         val i = chain.indexOfFirst { it.name.equals(firstName, true) }
         if (i < 0) return 1
-        val below = chain.drop(i + 1).count { it.failover && canExtract(it.name) }
-        return (1 + below).coerceIn(1, max.coerceAtLeast(1))
+        val others = lapFrom(chain, i).count { it.failover && canExtract(it.name) }
+        return (1 + others).coerceIn(1, max.coerceAtLeast(1))
     }
 
     // ── Disk, so the device keeps a real list across restarts and offline ────

@@ -137,10 +137,36 @@ class SourceCatalogTest {
     }
 
     @Test
-    fun `never wraps past the end`() {
-        // The order is a preference list, so someone who picked the last entry
-        // has already rejected everything above it.
-        assertNull(SourceCatalog.nextInChainFrom(chain, "MoviesAPI") { true })
+    fun `the last entry goes round to the top`() {
+        // v827: a press on the last website still has every other one behind it.
+        assertEquals("VidNest", SourceCatalog.nextInChainFrom(chain, "MoviesAPI") { true }?.name)
+    }
+
+    @Test
+    fun `pressed third goes 3, 4, 1, 2 and then stops`() {
+        val seen = mutableListOf("VidLove")
+        while (true) {
+            val next = SourceCatalog.nextInChainFrom(chain, seen.last(), seen.dropLast(1)) { true } ?: break
+            seen += next.name
+        }
+        assertEquals(listOf("VidLove", "MoviesAPI", "VidNest", "VidFast"), seen)
+    }
+
+    @Test
+    fun `tried sources are never offered again`() {
+        assertEquals(
+            "VidLove",
+            SourceCatalog.nextInChainFrom(chain, "MoviesAPI", listOf("VidNest", "VidFast")) { true }?.name,
+        )
+        assertNull(SourceCatalog.nextInChainFrom(chain, "MoviesAPI", listOf("vidnest", "VIDFAST", "VidLove")) { true })
+    }
+
+    @Test
+    fun `the lap skips failover false and unextractable entries above too`() {
+        val c = listOf(src("A", failover = false), src("B"), src("C"))
+        assertEquals("B", SourceCatalog.nextInChainFrom(c, "C") { true }?.name)
+        assertEquals("C", SourceCatalog.nextInChainFrom(c, "B") { true }?.name)
+        assertNull(SourceCatalog.nextInChainFrom(c, "C", listOf("B")) { true })
     }
 
     @Test
@@ -161,16 +187,22 @@ class SourceCatalogTest {
     }
 
     @Test
-    fun `returns null when nothing below is eligible`() {
+    fun `returns null when nothing else is eligible`() {
         assertNull(SourceCatalog.nextInChainFrom(chain, "VidNest") { false })
+    }
+
+    @Test
+    fun `a one-entry chain stops`() {
+        assertNull(SourceCatalog.nextInChainFrom(listOf(src("VidNest")), "VidNest") { true })
     }
 
     // ── plannedAttemptsFrom ─────────────────────────────────────────────────
 
     @Test
-    fun `planned counts the pressed source and every eligible one below`() {
+    fun `planned counts the pressed source and every eligible one round the list`() {
         assertEquals(4, SourceCatalog.plannedAttemptsFrom(chain, "VidNest", true, 6) { true })
-        assertEquals(3, SourceCatalog.plannedAttemptsFrom(chain, "VidFast", true, 6) { true })
+        assertEquals(4, SourceCatalog.plannedAttemptsFrom(chain, "VidFast", true, 6) { true })
+        assertEquals(4, SourceCatalog.plannedAttemptsFrom(chain, "MoviesAPI", true, 6) { true })
     }
 
     @Test
@@ -187,6 +219,7 @@ class SourceCatalogTest {
     fun `planned skips what the chain walk would skip`() {
         val c = listOf(src("A"), src("B", failover = false), src("C"), src("D"))
         assertEquals(3, SourceCatalog.plannedAttemptsFrom(c, "A", true, 6) { true })
+        assertEquals(3, SourceCatalog.plannedAttemptsFrom(c, "D", true, 6) { true })
         assertEquals(2, SourceCatalog.plannedAttemptsFrom(chain, "VidNest", true, 6) { it == "MoviesAPI" })
     }
 
@@ -196,18 +229,17 @@ class SourceCatalogTest {
         // total must be what plannedAttemptsFrom promised, or "trying k of N"
         // would stop short of N or run past it.
         val canExtract: (String) -> Boolean = { it != "VidLove" }
-        var visited = 1
-        var at: String? = "VidNest"
-        while (visited < 6) {
-            at = SourceCatalog.nextInChainFrom(chain, at!!, canExtract)?.name ?: break
-            visited++
+        for (start in listOf("VidNest", "VidFast", "MoviesAPI")) {
+            val seen = mutableListOf(start)
+            while (seen.size < 6) {
+                seen += SourceCatalog.nextInChainFrom(chain, seen.last(), seen.dropLast(1), canExtract)?.name ?: break
+            }
+            assertEquals(seen.size, SourceCatalog.plannedAttemptsFrom(chain, start, true, 6, canExtract))
         }
-        assertEquals(visited, SourceCatalog.plannedAttemptsFrom(chain, "VidNest", true, 6, canExtract))
     }
 
     @Test
-    fun `planned is one for the last source or a retired one`() {
-        assertEquals(1, SourceCatalog.plannedAttemptsFrom(chain, "MoviesAPI", true, 6) { true })
+    fun `planned is one for a retired source`() {
         assertEquals(1, SourceCatalog.plannedAttemptsFrom(chain, "RetiredSource", true, 6) { true })
     }
 }

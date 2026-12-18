@@ -1,5 +1,7 @@
 package com.example.bluehive.details.tvshowdetails
 
+import com.example.bluehive.details.shared.anime.EpisodeSnapState
+import com.example.bluehive.details.shared.anime.SNAP_DURATION_MS
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel

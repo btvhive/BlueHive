@@ -59,6 +59,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
+import com.example.bluehive.IdleWatcher
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateListOf
 import kotlin.math.abs
 
 
@@ -188,7 +194,30 @@ private const val PEEK_ALPHA_BELOW = 1f
 // four failures, and the most dangerous one was the one with the best numbers.
 // Verify the feature still works before believing the frame counter -- a metric
 // that improves because something stopped happening looks exactly like a win.
+//
+// V824 (2026-12-17): THE STALL IS BUILDING THE ROW AFTER ALL, and rows are now
+// kept instead of rebuilt. "Draw recording" in framestats (DrawStart to
+// SyncQueued) includes Compose's own measure and layout: AndroidComposeView
+// runs measureAndLayout() at the top of dispatchDraw whenever a change inside
+// Compose did not resize the root, and LazyRow composes its cards DURING
+// measure. So the 212ms above was the incoming row's ~9 cards being built, and
+// the 0.1ms traversal never saw it. Re-measured on the Fire TV 4K Max: 167-197ms
+// in that phase on every Up/Down, the same with the app fully compiled.
+//
+// Attempts 1 and 2 lost because they still threw rows away and rebuilt them:
+// every move tore one or two rows down on the transition frame, and the warm
+// window's 700ms timer fired 100ms before the test's next 800ms press, so its
+// build landed on the very move it was meant to spare.
+//
+// This radius still decides what is built AT ONCE. "ROWS STAY BUILT" in
+// ShelfStack keeps every row once built, and builds the rest while nobody is
+// pressing anything.
 private const val SHELF_WINDOW_RADIUS = 1
+
+// ROWS STAY BUILT (v824): see the block of that name in ShelfStack.
+private const val ROW_BUILD_START_MS = 1500L  // after the first row's cards are up
+private const val ROW_BUILD_IDLE_MS  = 600L   // no key pressed for this long before each build
+private const val ROW_BUILD_WAIT_MS  = 4000L  // longest wait for a built row's cards
 
 // Shelf header (title) animation.
 // REAPPEAR_DELAY: gap after a shelf change before the title fades back in.
@@ -219,10 +248,11 @@ private const val SHELF_WINDOW_RADIUS = 1
 // 150 + 300 = 450ms fits inside the 500ms window, so the title now lands between
 // presses instead of chasing them. The delay still does its original job of not
 // flashing a title during a fast scroll; it just no longer outlives the scroll.
-// Keep the sum under SHELF_NAV_COOLDOWN_MS if that value changes: 100 + 250 =
-// 350ms since the cooldown came down to 380ms (v550; 150 + 300 before).
-private const val HEADER_REAPPEAR_DELAY_MS   = 100L
-private const val HEADER_FADE_IN_DURATION_MS = 250
+// Keep the sum under SHELF_NAV_COOLDOWN_MS if that value changes: 60 + 160 =
+// 220ms since the cooldown came down to 250ms (v824; 100 + 250 under 380 before,
+// 150 + 300 before v550).
+private const val HEADER_REAPPEAR_DELAY_MS   = 60L    // 100 until v824
+private const val HEADER_FADE_IN_DURATION_MS = 160    // 250 until v824
 
 // The row title over the shelves ("What's Popular" and the rest).
 internal val SHELF_TITLE_SIZE = 21.sp
@@ -248,11 +278,14 @@ private val SHELF_TITLE_STYLE = TextStyle(
 private const val SCROLL_FADE_OUT_MS = 120
 
 // The shortest gap between two shelf moves; see canNavigateShelvesNow.
-internal const val SHELF_NAV_COOLDOWN_MS = 380L
+// 250ms since v824 (380 since v550, 500 before): the owner found row changes
+// sluggish, and with rows kept built a move no longer needs the extra time.
+internal const val SHELF_NAV_COOLDOWN_MS = 250L
 
 // The row slide's spring stiffness: between StiffnessMediumLow (400, until
 // v550) and StiffnessMedium (1500); a quicker slide that still glides.
-internal const val SHELF_SLIDE_STIFFNESS = 700f
+// 1200 since v824 (700 since v550): settles in ~0.27s instead of ~0.35s.
+internal const val SHELF_SLIDE_STIFFNESS = 1200f
 
 
 @Composable
@@ -320,6 +353,8 @@ fun ShelfStack(
     // Visual position of the focused row.  Lives here (not in the tracker)
     // because it's rememberSaveable — survives rotation.
     var focusedShelfIndex by rememberSaveable { mutableIntStateOf(0) }
+    // Down on the last shelf: the scroll bar's end bump (v820). Not on key repeat.
+    var scrollBump by remember { mutableIntStateOf(0) }
     val focusedShelf = shelves[focusedShelfIndex]
 
     // Per-shelf caches held by the PARENT — survive child decompose.
@@ -332,6 +367,11 @@ fun ShelfStack(
     // Holds each shelf's rememberSaveable state (focusedIndex, listState)
     // while it is out of the +/-1 window, so re-entry restores it.
     val stateHolder = rememberSaveableStateHolder()
+
+    // ROWS STAY BUILT (v824): the rows kept composed beyond the window, and the
+    // rows whose first cards are up. See the block of that name below.
+    val builtRows = remember(shelves) { mutableStateListOf<Int>() }
+    val readyRows = remember(shelves) { mutableStateMapOf<ContentShelf, Boolean>() }
 
     LaunchedEffect(focusedShelfIndex) {
         onFirstShelfChanged(focusedShelfIndex == 0)
@@ -521,6 +561,53 @@ fun ShelfStack(
         label = "headerAlpha",
     )
 
+    // ── ROWS STAY BUILT (v824) ───────────────────────────────────────
+    //
+    // Building a row is the stall on a row change (see SHELF_WINDOW_RADIUS):
+    // its LazyRow composes its ~9 title cards inside the draw pass, 0.15-0.25s
+    // on the Fire TV 4K Max, and the slide waits behind it. Rows were built
+    // as they came within one of the focus and thrown away again behind it,
+    // so every Up and Down paid for one -- what the owner felt as sluggish.
+    //
+    // Now a row, once built, STAYS built while this tab is open, and the
+    // others are built one at a time while nobody is pressing anything,
+    // nearest first (below before above), each only after the last one's
+    // cards are up, so two rows' cards never land in one frame. Once they are
+    // all built a move only slides. A row reached before its turn is built on
+    // the spot, as before. Rows kept above the focus are at alpha 0 and HWUI
+    // skips them; entering any row from outside still goes through the
+    // stack's onEnter, to the focused row.
+    LaunchedEffect(focusedShelfIndex, shelves) {
+        for (i in focusedShelfIndex - SHELF_WINDOW_RADIUS..focusedShelfIndex + SHELF_WINDOW_RADIUS) {
+            if (i in shelves.indices && i !in builtRows) builtRows += i
+        }
+    }
+    LaunchedEffect(shelves) {
+        // Not before the first row's cards are up and the screen has settled.
+        snapshotFlow { readyRows[shelves.first()] == true }.first { it }
+        delay(ROW_BUILD_START_MS)
+        while (true) {
+            val focus = focusedShelfIndex
+            val next = shelves.indices
+                .filter { it !in builtRows }
+                .minByOrNull { abs(it - focus) * 2 + if (it < focus) 1 else 0 }
+                ?: break
+            // Only while the rows stand still and nobody is pressing.
+            snapshotFlow { tracker.isNavigating || snapNextMove }.first { !it }
+            val quiet = IdleWatcher.msSinceInput()
+            if (quiet < ROW_BUILD_IDLE_MS) {
+                delay(ROW_BUILD_IDLE_MS - quiet)
+                continue
+            }
+            builtRows += next
+            // Its cards come with its first page: wait for them, or give up.
+            withTimeoutOrNull(ROW_BUILD_WAIT_MS) {
+                snapshotFlow { readyRows[shelves[next]] == true }.first { it }
+            }
+            repeat(3) { kotlinx.coroutines.android.awaitFrame() }
+        }
+    }
+
 
     // focus ENTERING from outside (the tab buttons) and restore the focused
     // shelf's saved card on the way in.
@@ -610,6 +697,7 @@ fun ShelfStack(
                 when (event.key) {
                     Key.DirectionDown -> {
                         if (focusedShelfIndex >= shelves.lastIndex) {
+                            if (event.nativeKeyEvent.repeatCount == 0) scrollBump++
                             return@onPreviewKeyEvent false
                         }
                         if (!canNavigateShelvesNow()) return@onPreviewKeyEvent true
@@ -663,10 +751,23 @@ fun ShelfStack(
                         // from it lands on the tabs. Up/Down still change rows
                         // (the stack's own handler sees them first), Back still
                         // works.
-                        parkingHeld -> event.key == Key.DirectionLeft ||
-                                event.key == Key.DirectionRight ||
-                                event.key == Key.DirectionCenter ||
-                                event.key == Key.Enter
+                        // LEFT still opens the sidebar, as from a first card, and
+                        // RIGHT / OK ask the row again to take focus: if its
+                        // cards are already there but the first try missed, a
+                        // held node must not trap the viewer (v800, Fresh Picks
+                        // on .225 2026-12-13).
+                        parkingHeld -> when (event.key) {
+                            Key.DirectionLeft -> {
+                                BlueHiveApplication.playHoverSound()
+                                onExitLeft()
+                                true
+                            }
+                            Key.DirectionRight, Key.DirectionCenter, Key.Enter -> {
+                                tracker.requestCardFocus(shelves[focusedShelfIndex])
+                                true
+                            }
+                            else -> false
+                        }
                         else -> false
                     }
                 }
@@ -686,7 +787,7 @@ fun ShelfStack(
         ) {
             shelves.forEachIndexed { index, shelf ->
                 val distance = abs(index - focusedShelfIndex)
-                if (distance > SHELF_WINDOW_RADIUS) return@forEachIndexed
+                if (distance > SHELF_WINDOW_RADIUS && index !in builtRows) return@forEachIndexed
 
                 val isFocused = (index == focusedShelfIndex)
 
@@ -755,9 +856,8 @@ fun ShelfStack(
                                 rows < 0f -> PEEK_ALPHA_ABOVE +
                                         (PEEK_ALPHA_BELOW - PEEK_ALPHA_ABOVE) *
                                         (1f + rows).coerceIn(0f, 1f)
-                                // Further than one row below. Unreachable while
-                                // SHELF_WINDOW_RADIUS is 1, and kept for whoever
-                                // raises it: a second row down sits squarely on
+                                // Further than one row below: rows kept built
+                                // since v824 (ROWS STAY BUILT). A second row down sits squarely on
                                 // screen and would otherwise draw as a second
                                 // peek, leaving the shelf area three rows deep.
                                 rows > 1f ->
@@ -786,7 +886,10 @@ fun ShelfStack(
                             reserveContinueWatching = reserveContinueWatching,
                             onMediaClick         = onMediaClick,
                             profileId            = profileId,
-                            onFirstPageReady     = if (shelf == shelves.first()) onFirstPageReady else ({ }),
+                            onFirstPageReady     = {
+                                readyRows[shelf] = true
+                                if (shelf == shelves.first()) onFirstPageReady()
+                            },
                             onExitLeft           = onExitLeft,
                             isFirstShelf         = shelf == shelves.first(),
                         )
@@ -837,6 +940,15 @@ fun ShelfStack(
         }
         // No "New picks in 1 day" line beside the tabs: tried 2026-11-21 and
         // dropped at the owner's call ("looks clustered").
+
+        // Scroll bar in the gap left of the rows (v817, owner's design 4).
+        // Outer box, so it never slides with the rows; drawn last, never focusable.
+        com.example.bluehive.utilities.ShelfScrollBar(
+            count = shelves.size,
+            index = focusedShelfIndex,
+            modifier = Modifier.offset(x = (-58).dp, y = (-40).dp),
+            bump = { scrollBump },
+        )
     }
 }
 

@@ -1,7 +1,6 @@
 package com.example.bluehive.utilities
 
 import android.util.Log
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -68,7 +67,7 @@ fun MediaCard(
         val heightValue = if (isFocused) 195.dp else 195.dp
 
         // ✅ FOCUS GLOW - Render first but with HIGH zIndex
-        Image(
+        NoClipImage( // no layer: see LayerFreeDrawing.kt
             painter = haloPainter,
             contentDescription = null,
             // DO NOT change this to `Modifier`. It looks like a copy-paste slip --
@@ -98,7 +97,7 @@ fun MediaCard(
         )
 
         // Background - normal z-index (0f by default)
-        Image(
+        NoClipImage( // no layer: see LayerFreeDrawing.kt
             painter = backgroundPainter,
             contentDescription = null,
             // Parent's modifier on purpose -- see the note on the halo Image above.
@@ -143,20 +142,30 @@ fun MediaCard(
                 contentDescription = mediaItem.title,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
+                // The poster Box's rounded clip (same bounds) already clips Crop's
+                // overflow; Coil's own clip only added a layer. See LayerFreeDrawing.kt.
+                clipToBounds = false,
             )
 
             // 🔹 "Good copy" countdown – the poster's top-left corner, recent movies only
             val goodCopy = remember(mediaItem) { GoodCopyCountdown.labelFor(mediaItem) }
             if (goodCopy != null) {
                 GoodCopyBadge(goodCopy, Modifier.align(Alignment.TopStart))
-            } else if (!mediaItem.hideNewTab) {
-                // 🔹 New content – the red tab hanging from the poster's top edge,
-                // on this title wherever it already is (any row, search...) except
-                // the New Releases row itself. Looked up, never inserted: no row
-                // changes because of it. Never together with the countdown: a
-                // title still counting down to HD is never new (server + eligible).
-                val tab = com.example.bluehive.singleShelfComponents.NewContent.tabFor(mediaItem)
-                if (tab != null) {
+            } else {
+                // 🔹 New content, looked up, never inserted: no row changes because of
+                // it. Never together with the countdown: a title still counting down
+                // to HD is never new (server + eligible).
+                //  - TV (2026-12-16, owner: the same design everywhere): the New
+                //    Episodes row's two tags in the top-left corner -- on that row,
+                //    every other row, search, Favorites, Themed, the catalogue.
+                //  - Movies: the red tab hanging from the poster's top edge
+                //    ("NEW RELEASE | HD"), everywhere but the New Releases row.
+                val nc = com.example.bluehive.singleShelfComponents.NewContent
+                val tab = nc.tabFor(mediaItem)
+                if (tab != null && (tab.first == "NEW EPISODE" || tab.first == "NEW SEASON")) {
+                    val newItem = nc.newItemFor(mediaItem.mediaType, mediaItem.tmdbId) ?: mediaItem
+                    NewEpisodeTags(newItem, tab.first, tab.second, Modifier.align(Alignment.TopStart))
+                } else if (tab != null && !mediaItem.hideNewTab) {
                     NewContentTab(tab.first, tab.second, Modifier.align(Alignment.TopCenter))
                 }
             }
@@ -235,7 +244,7 @@ fun RatingBadge(
         modifier = modifier
             // ⬇️ 16x16dp, rounded, solid #262629, stroke 1.5dp #B0000000
             .size(16.5.dp)
-            .clip(AppShapes.ratingBadge)
+            .clipNoLayer(AppShapes.ratingBadge) // same clip, no layer: LayerFreeDrawing.kt
             .border(width = 1.8.dp, color = Color(0xB0000000), shape = AppShapes.ratingBadge)
             .background(Color(0xFF262629)),
         contentAlignment = Alignment.Center

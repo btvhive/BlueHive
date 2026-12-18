@@ -30,6 +30,10 @@ internal class FavoritesData {
     var removeMode        by mutableStateOf(false)
     /** Back in remove mode asked for "Exit Remove Mode". */
     var showDeleteConfirm by mutableStateOf(false)
+    /** Back from the grid asked "Close Page / Top of Page" (owner, v799). */
+    var showLeave by mutableStateOf(false)
+    /** Down on the grid's last row: the scroll bar's end bump (v820). */
+    var scrollBump by mutableStateOf(0)
     /** Removed in remove mode, not committed yet. */
     val removed = mutableStateListOf<FavoriteEntry>()
 

@@ -1368,6 +1368,8 @@ fun ManageProfileCard(
                 .alpha(glowAlpha),
         )
 
+        val kids = profile.isKids()
+
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -1378,7 +1380,7 @@ fun ManageProfileCard(
                     alpha  = avatarAlpha
                 }
                 .then(
-                    if (!isFocused) {
+                    if (!isFocused && !kids) {
                         Modifier.border(
                             width = 1.5.dp,
                             color = Color(0xFF676767),
@@ -1420,6 +1422,20 @@ fun ManageProfileCard(
                 modifier           = Modifier
                     .fillMaxSize()
                     .clip(RoundedCornerShape(MANAGE_CARD_CORNER)),
+            )
+        }
+
+        // Kids profiles: the picker's white frame, with the K I D S tab INSIDE
+        // the card's top-right (KidsProfileFrame.kt). Drawn over the avatar and
+        // at full strength, like the marks below.
+        if (kids) {
+            KidsProfileFrame(
+                focused  = isFocused,
+                cardSize = MANAGE_CARD_SIZE,
+                corner   = MANAGE_CARD_CORNER,
+                scale    = scale,
+                tabScale = 0.85f,
+                inside   = true,
             )
         }
 

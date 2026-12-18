@@ -16,13 +16,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import androidx.annotation.DrawableRes
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -138,9 +143,9 @@ fun TvWideLazyRow(
 
     navigationCooldownMs: Long = 120L,
 ) {
-    val backgroundPainter = painterResource(id = R.drawable.titlecard_base)
-    val focusedPainter = painterResource(id = R.drawable.titlecard_focused)
-    val shadowPainter = painterResource(id = R.drawable.titlecard_shadow)
+    val backgroundPainter = rememberRowArt(R.drawable.titlecard_base)
+    val focusedPainter = rememberRowArt(R.drawable.titlecard_focused)
+    val shadowPainter = rememberRowArt(R.drawable.titlecard_shadow)
 
     // AN EMPTY ROW USED TO DRAW ITS FRAME ANYWAY: two rails and two end caps
     // around nothing, which reads as a broken shelf rather than as "no titles
@@ -222,7 +227,7 @@ fun TvWideLazyRow(
         Box {
             if (showRowFrame) {
                 Image(
-                    painter = painterResource(id = R.drawable.left_lower_body),
+                    painter = rememberRowArt(R.drawable.left_lower_body),
                     contentDescription = null,
                     modifier = Modifier
                         .align(Alignment.TopStart)
@@ -233,7 +238,7 @@ fun TvWideLazyRow(
                 )
 
                 Image(
-                    painter = painterResource(id = R.drawable.right_lower_body),
+                    painter = rememberRowArt(R.drawable.right_lower_body),
                     contentDescription = null,
                     modifier = Modifier
                         .align(Alignment.TopStart)
@@ -566,7 +571,7 @@ fun TvWideLazyRow(
 
             if (showRowFrame) {
                 Image(
-                    painter = painterResource(id = R.drawable.left_upper_body),
+                    painter = rememberRowArt(R.drawable.left_upper_body),
                     contentDescription = null,
                     modifier = Modifier
                         .align(Alignment.TopStart)
@@ -577,7 +582,7 @@ fun TvWideLazyRow(
                 )
 
                 Image(
-                    painter = painterResource(id = R.drawable.right_upper_body),
+                    painter = rememberRowArt(R.drawable.right_upper_body),
                     contentDescription = null,
                     modifier = Modifier
                         .align(Alignment.TopStart)
@@ -669,17 +674,30 @@ fun TvWideLazyRow(
             listState.scrollToItem((target - 2).coerceAtLeast(0), 0)
         }
 
-        // Retry across a few frames: on the first frame after a row slides in,
-        // the FocusRequester may not be attached yet.
-        repeat(6) {
+        // Retry across frames: on the first frame after a row slides in, the
+        // card's FocusRequester may not be attached yet.
+        //
+        // CHECK THE ANSWER, NOT FOR AN EXCEPTION (v800). Compose 1.9 does not
+        // throw for a requester that is not attached: it prints
+        // "FocusRequester is not initialized" and does nothing. The old
+        // try/catch therefore took the first failed request as a success and
+        // stopped, focus stayed on ShelfStack's parking node, and that node
+        // swallows LEFT -- the sidebar would not open from Fresh Picks until
+        // the viewer went up to the tabs (.225, v799, 2026-12-13).
+        repeat(12) {
             kotlinx.coroutines.android.awaitFrame()
             val req = focusRequesters.getOrNull(target) ?: return@LaunchedEffect
-            try {
-                req.requestFocus()
+            if (listState.layoutInfo.visibleItemsInfo.none { it.index == target }) {
+                listState.scrollToItem((target - 2).coerceAtLeast(0), 0)
+                return@repeat
+            }
+            val took = try { req.requestFocus(FocusDirection.Enter) } catch (_: Exception) { false }
+            if (took) {
                 onFocusRestored()
                 return@LaunchedEffect
-            } catch (_: Exception) { /* try again next frame */ }
+            }
         }
+        Log.w("FOCUS_MEMORY", "card $target never took focus")
     }
 
 
@@ -781,4 +799,27 @@ fun TvWideLazyRow(
         // the IllegalStateException if the node is not currently attached.
         runCatching { focusRequesters.getOrNull(target)?.requestFocus() }
     }
+}
+
+
+// ── THE ROW ART, DECODED ONCE (v824) ──────────────────────────────────────────
+// painterResource decoded these seven pictures again for every row it built:
+// the card base, focus and shadow, and the frame's four side pieces -- about
+// 1.7 MB of bitmaps per row, each row's copies a separate texture on the GPU.
+// Home keeps its rows built since v824 (ShelfStack, "ROWS STAY BUILT"), so they
+// are decoded once per process and shared by every row. Keyed by density too,
+// so a `wm density` change (used in testing) decodes them afresh.
+private object RowArt {
+    private val cache = HashMap<Long, ImageBitmap>()
+
+    fun get(res: android.content.res.Resources, @DrawableRes id: Int): ImageBitmap {
+        val key = (id.toLong() shl 32) or res.displayMetrics.densityDpi.toLong()
+        return synchronized(cache) { cache.getOrPut(key) { ImageBitmap.imageResource(res, id) } }
+    }
+}
+
+@Composable
+private fun rememberRowArt(@DrawableRes id: Int): Painter {
+    val res = LocalContext.current.resources
+    return remember(id, res) { BitmapPainter(RowArt.get(res, id)) }
 }

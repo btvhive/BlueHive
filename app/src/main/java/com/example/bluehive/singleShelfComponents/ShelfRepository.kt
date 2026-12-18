@@ -55,7 +55,7 @@ class ShelfRepository(
         when (mediaType) {
             MediaType.MOVIES   -> loadMoviesPage(shelf, page, pageSize, profileId)
             MediaType.TV_SHOWS -> loadTVShowsPage(shelf, page, pageSize, profileId)
-            MediaType.ANIME    -> loadAnimePage(shelf, page, pageSize)
+            MediaType.ANIME    -> loadAnimePage(shelf, page, pageSize, profileId)
         }
     }
 
@@ -215,14 +215,35 @@ class ShelfRepository(
      * ANIME_SERIES → popular animated TV series (Animation genre, English language).
      * ANIME_MOVIES → popular animated movies  (Animation genre, English language).
      */
+    private suspend fun loadAnimePicksPage(kind: String, page: Int, pageSize: Int, profileId: Int): MediaBrowseResponse? {
+        val items = FreshPicks.page(MediaType.ANIME, page, pageSize, profileId, kind) ?: run {
+            Log.e(TAG, "Anime picks ($kind) unavailable -- showing the popular list in its place")
+            return null
+        }
+        return MediaBrowseResponse(
+            groupSlug = "fresh-picks", groupName = "Fresh Picks",
+            mediaType = if (kind == "anime_tv") "tv" else "movie",
+            totalCount = FreshPicks.ROW_SIZE, count = items.size, limit = pageSize,
+            offset = page * pageSize, items = items,
+        )
+    }
+
     private suspend fun loadAnimePage(
         shelf: ContentShelf,
         page: Int,
-        pageSize: Int
+        pageSize: Int,
+        profileId: Int,
     ): MediaBrowseResponse {
         return when (shelf) {
-            ContentShelf.ANIME_SERIES -> repo.loadPopularAnimeSeries(page, pageSize)
-            ContentShelf.ANIME_MOVIES -> repo.loadPopularAnimeMovies(page, pageSize)
+            // Popular Series / Popular Movies (2026-12-16/17, owner): daily picks of
+            // high-rated anime like Fresh Picks (/api/fresh-picks?media_type=anime_tv |
+            // anime_movie: 7.0+ with 100+ votes, any year, new set 08:00 UTC, the
+            // profile's watched/favourited hidden), series and movies kept apart.
+            // Each falls back to its old popular list.
+            ContentShelf.ANIME_SERIES -> loadAnimePicksPage("anime_tv", page, pageSize, profileId)
+                ?: repo.loadPopularAnimeSeries(page, pageSize)
+            ContentShelf.ANIME_MOVIES -> loadAnimePicksPage("anime_movie", page, pageSize, profileId)
+                ?: repo.loadPopularAnimeMovies(page, pageSize)
             ContentShelf.ANIME_NEW_SEASON -> repo.loadNewThisSeasonAnime(page, pageSize)
             else -> {
                 Log.w(TAG, "⚠️ Unknown anime shelf $shelf, returning empty")
@@ -246,7 +267,12 @@ class ShelfRepository(
      * Get the display title for a shelf based on media type
      */
     fun getShelfTitle(mediaType: MediaType, shelf: ContentShelf): String {
-        if (shelf == ContentShelf.NEW_RELEASES) return "New Releases"
+        // The TV Shows row is shows with a new episode or season, so it says
+        // "New Episodes" (the owner's call, 2026-12-16). Movies keep "New Releases";
+        // the Anime tab has no such row.
+        if (shelf == ContentShelf.NEW_RELEASES) {
+            return if (mediaType == MediaType.TV_SHOWS) "New Episodes" else "New Releases"
+        }
         if (shelf == ContentShelf.FRESH_PICKS) return "Fresh Picks"
         // Special cases where title differs by media type
         if (shelf == ContentShelf.POPULAR) {

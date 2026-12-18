@@ -72,6 +72,15 @@ import androidx.compose.ui.unit.sp
 import com.example.bluehive.BlueHiveApplication
 import com.example.bluehive.R
 import com.example.bluehive.searchBarComponent.HoneycombKeyboardPopup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 
 // Sidebar menu item data class
 data class SidebarMenuItem(
@@ -92,7 +101,10 @@ private val SIDEBAR_AVATAR_HEIGHT: Dp = 20.dp
 @Composable
 fun HomeScreenSidebarCompose(
     focusRequester:   FocusRequester,
-    canFocus:         Boolean,
+    // Read when focus asks, not when this composes (v826): Back's "Open Sidebar"
+    // moves focus here in the same key press that makes the sidebar focusable,
+    // before any recomposition. See HomeScreen's onOpenSidebar.
+    canFocus:         () -> Boolean,
     profileAvatarRes: Int = R.drawable.avatar1,
     profileName:      String = "",
     onFocusChanged:   (Boolean) -> Unit,
@@ -222,7 +234,7 @@ fun HomeScreenSidebarCompose(
                 .width(baseW)
                 .fillMaxHeight()
                 .focusRequester(focusRequester)
-                .focusProperties { this.canFocus = canFocus }
+                .focusProperties { this.canFocus = canFocus() }
                 .onFocusChanged { state ->
                     isSidebarFocused = state.isFocused
                     if (state.isFocused || !isSearchActive) {
@@ -373,6 +385,13 @@ private val HERO_NAME_SIZE       = TextAutoSize.StepBased(minFontSize = 9.sp, ma
 /** No usable picture: the mock-up's own wash. */
 private val HERO_WASH_FALLBACK   = Brush.linearGradient(listOf(Color(0xFFFB923C), Color(0xFFDC2626), Color(0xFF334155)))
 
+// The clock bar across the top of the hero (design 7, the owner's pick 2026-12-16,
+// docs/mockups/sidebar-clock/sidebar-clock-designs.html): 22 dp of black at 28 %
+// with a 1 dp white-at-12 % line under it; the time left, the date right.
+private val CLOCK_BAR_HEIGHT     = 22.dp
+private val CLOCK_BAR_FILL       = Color(0x47000000)
+private val CLOCK_BAR_LINE       = Color(0x1FFFFFFF)
+
 // Search and rows: one focus look -- deep blue with a 1.5 dp light-blue edge.
 private val ROW_FILL_ON          = Color(0xFF1E3A8A)
 private val ROW_EDGE_ON          = Color(0xFF60A5FA)
@@ -468,44 +487,98 @@ private fun SidebarProfileHero(item: SidebarMenuItem, selected: Boolean, profile
         // Fades into the panel, so the name sits on dark.
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(PANEL_BG.copy(alpha = 0f), PANEL_BG))))
 
-        // Design 2 (2026-11-28, docs/mockups/switch-profile/switch-profile-designs.html):
-        // the picture sits lower, with the name and an outlined Switch profile
-        // button to its right; focus fills the button with the row look.
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(start = 7.dp, end = 10.dp, top = 22.dp, bottom = 12.dp),
-        ) {
-            // Ring, dark gap, avatar: 44 + 2 x (3 + 2) = 54 dp.
-            Box(
-                modifier = Modifier
-                    .size(HERO_AVATAR + (HERO_GAP + HERO_RING) * 2)
-                    .clip(CircleShape)
-                    .background(if (selected) HERO_RING_ON else HERO_RING_OFF)
-                    .padding(HERO_RING)
-                    .clip(CircleShape)
-                    .background(PANEL_BG)
-                    .padding(HERO_GAP),
+        Column {
+            // Design 7 (2026-12-16): the clock bar on top; the row below moves
+            // up 8 dp (22 -> 14), so the hero grows 14 dp in all (88 -> 102).
+            SidebarClockBar()
+
+            // Design 2 (2026-11-28, docs/mockups/switch-profile/switch-profile-designs.html):
+            // the picture sits lower, with the name and an outlined Switch profile
+            // button to its right; focus fills the button with the row look.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(start = 7.dp, end = 10.dp, top = 14.dp, bottom = 12.dp),
             ) {
-                Image(
-                    painter            = painterResource(id = item.iconRes),
-                    contentDescription = item.label,
-                    modifier           = Modifier.size(HERO_AVATAR).clip(CircleShape),
-                    contentScale       = ContentScale.Crop,
-                )
-            }
-            Spacer(Modifier.width(9.dp))
-            Column {
-                BasicText(
-                    text     = profileName.ifBlank { item.label },
-                    style    = TextStyle(color = Color.White, fontSize = 15.sp, fontFamily = AppTypography.interBold),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    autoSize = HERO_NAME_SIZE,
-                )
-                Spacer(Modifier.height(4.dp))
-                SwitchProfileButton(selected)
+                // Ring, dark gap, avatar: 44 + 2 x (3 + 2) = 54 dp.
+                Box(
+                    modifier = Modifier
+                        .size(HERO_AVATAR + (HERO_GAP + HERO_RING) * 2)
+                        .clip(CircleShape)
+                        .background(if (selected) HERO_RING_ON else HERO_RING_OFF)
+                        .padding(HERO_RING)
+                        .clip(CircleShape)
+                        .background(PANEL_BG)
+                        .padding(HERO_GAP),
+                ) {
+                    Image(
+                        painter            = painterResource(id = item.iconRes),
+                        contentDescription = item.label,
+                        modifier           = Modifier.size(HERO_AVATAR).clip(CircleShape),
+                        contentScale       = ContentScale.Crop,
+                    )
+                }
+                Spacer(Modifier.width(9.dp))
+                Column {
+                    BasicText(
+                        text     = profileName.ifBlank { item.label },
+                        style    = TextStyle(color = Color.White, fontSize = 15.sp, fontFamily = AppTypography.interBold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        autoSize = HERO_NAME_SIZE,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    SwitchProfileButton(selected)
+                }
             }
         }
+    }
+}
+
+/** Design 7 (the owner's pick, 2026-12-16): a thin status bar across the top of
+ *  the hero, the TV's time on the left and the date on the right. Only this bar
+ *  recomposes, once a minute on the minute, and only while the panel is open
+ *  and the app is on screen; coming back to the app re-reads the clock at once.
+ *  12- or 24-hour follows the TV's own setting. Never focusable. */
+@Composable
+private fun SidebarClockBar() {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                val t = System.currentTimeMillis()
+                now = t
+                delay(60_000L - t % 60_000L + 20L)   // just past the next minute
+            }
+        }
+    }
+    val clock = if (android.text.format.DateFormat.is24HourFormat(context)) "H:mm" else "h:mm a"
+    val timeText = android.text.format.DateFormat.format(clock, now).toString()
+    val dateText = android.text.format.DateFormat.format("EEE, MMM d", now).toString()
+    Row(
+        verticalAlignment     = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(CLOCK_BAR_HEIGHT)
+            .background(CLOCK_BAR_FILL)
+            .drawBehind {
+                val line = 1.dp.toPx()
+                drawRect(CLOCK_BAR_LINE, topLeft = Offset(0f, size.height - line), size = Size(size.width, line))
+            }
+            .padding(start = 9.dp, end = 10.dp, bottom = 1.dp),
+    ) {
+        BasicText(
+            text     = timeText,
+            style    = TextStyle(color = Color.White, fontSize = 10.5.sp, fontFamily = AppTypography.interBold),
+            maxLines = 1,
+        )
+        BasicText(
+            text     = dateText,
+            style    = TextStyle(color = HERO_SUB, fontSize = 9.5.sp, fontFamily = AppTypography.interRegular),
+            maxLines = 1,
+        )
     }
 }
 

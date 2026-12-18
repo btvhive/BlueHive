@@ -10,6 +10,15 @@ import androidx.compose.ui.unit.dp
 internal val ROWS_TITLE_X      = 30.dp
 internal val ROWS_TITLE_Y      = 12.dp
 
+// THE ROWS SIT 14 DP FURTHER RIGHT (owner, 2026-12-16, v821): room for the
+// scroll bar left of them. Everything that belongs to a row -- its title, the
+// frame pieces and the cards' strip -- moves by ROW_SHIFT (the frames now sit
+// 42 dp in from the left, 14 from the right); the page title and the type
+// buttons stay where they were. Declared before its uses: top-level vals start
+// in file order.
+internal val ROW_SHIFT         = 14.dp
+internal val ROW_TITLE_X       = ROWS_TITLE_X + ROW_SHIFT   // a row's title, still lined up with its left frame piece
+
 // THE PAGE STAYS PUT, THE ROWS MOVE (owner, 2026-11-28): the title is fixed
 // and the rows slide inside an area under it (clipped at its top), like the
 // Media Catalog's grid. They never slide further than the last row needs, so
@@ -24,8 +33,8 @@ internal val ROW_PITCH         = 178.dp      // 188 / 42 until the tagline went 
 internal val CARDS_BELOW_HEAD  = 32.dp       // header top -> card face top
 
 // The frame pieces (TvWideLazyRow's, cut to the wide card).
-internal val FRAME_L_X         = 28.dp
-internal val FRAME_R_X         = 915.dp
+internal val FRAME_L_X         = 28.dp + ROW_SHIFT          // 28 until v821
+internal val FRAME_R_X         = 915.dp + ROW_SHIFT         // 915 until v821
 internal val FRAME_W           = 17.dp
 internal val FRAME_H           = 136.dp      // the 193 dp pieces cut to the wide card
 internal val FRAME_UP          = 8.dp        // how far the frame (upper and lower pieces) starts above the card face (6 until "a little too low", owner 2026-11-29)
@@ -38,16 +47,16 @@ internal val LINE_H            = FRAME_H * (672f / 740f)
 // TvWideLazyRow places them (left: 23.1 of the upper's 25.4 dp in; right: at the
 // upper's own x), scaled to the 17 dp upper (x 0.669). At 42 / 917 they were
 // under the uppers' solid parts and never showed (owner, 2026-11-29).
-internal val LINE_L_X          = 43.5.dp
-internal val LINE_R_X          = 915.dp
+internal val LINE_L_X          = 43.5.dp + ROW_SHIFT
+internal val LINE_R_X          = 915.dp + ROW_SHIFT
 internal val LINE_W            = 1.5.dp     // the 9 px piece at the upper's 102 px -> 17 dp scale
 
 // The cards' strip, clipped between the frame pieces.
-internal val STRIP_X           = 28.dp
+internal val STRIP_X           = 28.dp + ROW_SHIFT          // 28 until v821
 internal val STRIP_W           = 904.dp
 internal val STRIP_PAD_Y       = 24.dp       // room for the white glow above and below (12 before the glow image, 20 before the thicker edge, 2026-11-29)
-internal val FIRST_CARD_PAD    = 27.dp       // first card at screen x 55
-internal val WIDE_GAP          = 14.dp       // 17 until "3 pixels smaller" (owner, 2026-11-29); 12 before ~5 more (2026-11-28). 4 x 200 + 3 x 14 ends at screen x 897
+internal val FIRST_CARD_PAD    = 27.dp       // first card at screen x 69 (55 until v821's ROW_SHIFT)
+internal val WIDE_GAP          = 14.dp       // 17 until "3 pixels smaller" (owner, 2026-11-29); 12 before ~5 more (2026-11-28). 4 x 200 + 3 x 14 ends at screen x 911 (897 until v821)
 
 // Moving around.
 internal const val SLOTS = 4                 // cards fully shown per row

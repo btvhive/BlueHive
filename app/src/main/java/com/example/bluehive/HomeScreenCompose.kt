@@ -26,6 +26,13 @@ import com.example.bluehive.utilities.SoundPrefs
  */
 class HomeScreenCompose : ComponentActivity() {
 
+    companion object {
+        /** Home screens alive in THIS process (v816). AuthActivity reads it to tell a
+         *  warm return from the TV launcher apart from a real start. */
+        @Volatile var alive = 0
+            private set
+    }
+
     private val refreshTrigger = mutableIntStateOf(0)
 
     private val sessionExpiredListener: () -> Unit = {
@@ -34,6 +41,7 @@ class HomeScreenCompose : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        alive++
 
         if (!SessionManager.get().isAuthenticated) {
             returnToHost()
@@ -63,6 +71,11 @@ class HomeScreenCompose : ComponentActivity() {
                 profileName      = profileName,
             )
         }
+    }
+
+    override fun onDestroy() {
+        alive--
+        super.onDestroy()
     }
 
     override fun onResume() {

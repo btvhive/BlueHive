@@ -1,5 +1,6 @@
 package com.example.bluehive.details.tvshowdetails
 
+import com.example.bluehive.details.shared.anime.EpisodeSnapState
 import androidx.compose.runtime.snapshots.Snapshot
 import com.example.bluehive.testutil.MainSource
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -76,7 +77,7 @@ class EpisodeSnapFollowTest {
 
     @Test
     fun `the screen's snap holder reads no phase while composing`() {
-        val code = MainSource.code("details/tvshowdetails/EpisodeSnap.kt")
+        val code = MainSource.code("details/shared/anime/EpisodeSnap.kt")
         val holder = code.substringAfter("internal fun rememberEpisodeSnap(").substringBefore("\n}\n")
         assertFalse(holder.contains("snap.phase"))
         assertTrue(holder.contains("followPlayback"))
@@ -84,7 +85,7 @@ class EpisodeSnapFollowTest {
 
     @Test
     fun `the card's read-back runs off the main thread`() {
-        val code = MainSource.code("details/tvshowdetails/EpisodeSnap.kt")
+        val code = MainSource.code("details/shared/anime/RowSnap.kt")
         assertTrue(Regex("""withContext\(Dispatchers\.Default\)\s*\{\s*hardware\.copy""").containsMatchIn(code))
     }
 

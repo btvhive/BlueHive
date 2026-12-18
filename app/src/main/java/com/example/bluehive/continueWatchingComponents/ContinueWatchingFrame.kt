@@ -253,6 +253,15 @@ private fun ContinueWatchingItem(
                             .background(Color(0xFF1A1A2E))
                     )
                 }
+                // New episode / season out for this show (2026-12-16): the New Episodes
+                // row's red label, small, in the thumbnail's corner.
+                if (item.media_type == "tv") {
+                    val newItem = com.example.bluehive.singleShelfComponents.NewContent
+                        .newItemFor("tv", item.media_tmdb_id)
+                    if (newItem != null) {
+                        com.example.bluehive.utilities.NewEpisodeLabel(newItem, Modifier.align(Alignment.TopStart))
+                    }
+                }
             }
 
             // ── Title + subtitle ──────────────────────────────────────────────

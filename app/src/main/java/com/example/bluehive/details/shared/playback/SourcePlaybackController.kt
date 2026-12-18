@@ -69,6 +69,11 @@ class SourcePlaybackController internal constructor(
     // restarting.
     private var chainAttempt by mutableIntStateOf(1)
 
+    // The sources the chain had already tried (and failed) before the one now
+    // playing. If that one dies in the player, the failover goes on round the
+    // list without going back to them.
+    private var chainTried: List<String> = emptyList()
+
     // Set by the player launcher, consumed by the playback-half effect in
     // rememberSourcePlayback. A hop through state because the launcher has to
     // exist before extractAndPlay does, and its callback is not a coroutine.
@@ -200,10 +205,11 @@ class SourcePlaybackController internal constructor(
             Log.e("scraper-vidfast", "${req.logPrefix}extraction failed (http=$code reason=$reason src=${src.name}) " +
                     "${result.exceptionOrNull()?.javaClass?.simpleName ?: ""}")
             // ── FAILOVER ────────────────────────────────────────────────
-            // Walk down the chain rather than hand the viewer an error, while the
-            // backend allows failover and the attempts last. The order is
-            // sources.conf's ORDER, so the fallback and the buttons can never
-            // disagree.
+            // Go round the chain rather than hand the viewer an error, while the
+            // backend allows failover and the attempts last: on down the list,
+            // then from the top, skipping everything already tried (v827). The
+            // order is sources.conf's ORDER, so the fallback and the buttons can
+            // never disagree.
             //
             // extractCancelled is already checked above, and BACK cancels
             // extractJob outright — which kills this recursion with it, so a
@@ -212,6 +218,7 @@ class SourcePlaybackController internal constructor(
             val next = if (SourceCatalog.failoverEnabled && attempt < SourceCatalog.maxAttempts) {
                 SourceCatalog.nextInChain(
                     BlueHiveApplication.appContext, req.apiType, req.tmdbId, req.catalogSeason, req.catalogEpisode, src.name,
+                    tried,
                 ) { usesBackendExtraction(it) }
             } else null
 
@@ -257,6 +264,7 @@ class SourcePlaybackController internal constructor(
         // gets back here to continue the chain. This was startActivity until
         // 2026-10-19, so a movie that died in the player never failed over.
         chainAttempt = attempt
+        chainTried = tried
         playerLauncher.launchIfActive(
             PlayerIntents.hlsPlayer(
                 context    = context,
@@ -328,6 +336,7 @@ class SourcePlaybackController internal constructor(
                        chainAttempt < SourceCatalog.maxAttempts) {
             SourceCatalog.nextInChain(
                 BlueHiveApplication.appContext, req.apiType, req.tmdbId, req.catalogSeason, req.catalogEpisode, failed,
+                chainTried,
             ) { usesBackendExtraction(it) }
         } else null
 
@@ -347,7 +356,7 @@ class SourcePlaybackController internal constructor(
             extractAndPlay(
                 StreamSource(next.label, next.name, next.url),
                 step,
-                listOf(failed),
+                chainTried + failed,
                 atMs,
             )
         }

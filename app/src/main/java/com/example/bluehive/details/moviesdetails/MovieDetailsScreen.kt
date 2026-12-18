@@ -25,6 +25,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.android.awaitFrame
 import com.example.bluehive.BlueHiveApplication
 import com.example.bluehive.details.shared.playback.AnimeServerOverlays
+import com.example.bluehive.details.shared.anime.EpisodeSnapState
+import com.example.bluehive.details.shared.anime.blockFocusWhileSnapping
+import com.example.bluehive.details.shared.anime.rememberEpisodeSnap
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import com.example.bluehive.details.shared.playback.PlaybackErrorOverlay
 import com.example.bluehive.details.shared.playback.PlaybackLoadingOverlay
 import com.example.bluehive.details.shared.playback.PlaybackRequest
@@ -170,6 +174,10 @@ fun MovieDetailsScreen(
     val animeSubFocusRequester = remember { FocusRequester() }
     // Whichever button the user pressed last — restored when any overlay closes.
     var lastStreamFocusRequester by remember { mutableStateOf<FocusRequester?>(null) }
+    // The anime server card's snap (v830): Default server turns the card to
+    // dust, and the page holds focus while it snaps or changes step -- see
+    // MovieAnimeCard and EpisodeSnapState.
+    val animeSnap = rememberEpisodeSnap(session)
 
     val favoriteProfileId = args.profileId
 
@@ -314,6 +322,7 @@ fun MovieDetailsScreen(
         val want = queuedAnimePress ?: return@LaunchedEffect
         if (sources.size > 2) {
             queuedAnimePress = null
+            if (animeSnap.phase != EpisodeSnapState.Phase.Idle) return@LaunchedEffect
             lastStreamFocusRequester =
                 if (want) animeDubFocusRequester else animeSubFocusRequester
             anime.pendingUrl = sources[2].url
@@ -439,16 +448,18 @@ fun MovieDetailsScreen(
                 onDownIntoRow          = { from ->
                     peek.rowEntry.focus().also { if (it) rowEnteredFrom = from }
                 },
-                onAnimePress           = { dub ->
-                    // No stopTrailer() here: this only OPENS the DuB/SuB prompt.
-                    // The trailer plays on until the prompt is answered, which
-                    // is where a launch actually happens.
+                onAnimePress           = onAnimePress@{ dub ->
+                    // No stopTrailer() here: this only OPENS the server choice.
+                    // The trailer plays on until it is answered, which is
+                    // where a launch actually happens.
+                    if (animeSnap.phase != EpisodeSnapState.Phase.Idle) return@onAnimePress
                     val name = if (dub) "DuB" else "SuB"
                     if (sources.size > 2) {
-                        Log.d("scraper", "$name pressed → prompt: ${sources[2].url}")
+                        Log.d("scraper", "$name pressed → server choice: ${sources[2].url}")
                         lastStreamFocusRequester = if (dub) animeDubFocusRequester else animeSubFocusRequester
                         anime.pendingUrl = sources[2].url
                         anime.pendingDub = dub
+                        // The server card opens over the page -- see MovieAnimeCard.
                         anime.showDefaultPrompt = true
                     } else if (sources.isEmpty()) {
                         // Still resolving — honour the press when it lands.
@@ -475,6 +486,22 @@ fun MovieDetailsScreen(
             )
         },
         overlays = {
+            // The anime server card, as on the TV page -- under every overlay
+            // below, "Checking servers" and the loading screen included.
+            if (isAnime) {
+                MovieAnimeCard(
+                    anime         = anime,
+                    snap          = animeSnap,
+                    title         = args.mediaTitle,
+                    backdropUrl   = args.backdropUrl,
+                    releaseDate   = args.releaseDate,
+                    overview      = args.overview,
+                    passionFont   = passionFont,
+                    dongleRegular = dongleRegular,
+                    landing       = { lastStreamFocusRequester },
+                )
+            }
+
             // Instant extraction overlay — last in Box so it renders on top of everything
             PlaybackLoadingOverlay(session)
 
@@ -494,10 +521,10 @@ fun MovieDetailsScreen(
             // Extraction failure the user can act on ("try another source").
             PlaybackErrorOverlay(session)
 
-            // The anime flow's server overlays -- the "Checking servers" trap, the
-            // default-server prompt, the picker and the "couldn't reach" notice,
-            // in that order -- see AnimeServerOverlays.
-            AnimeServerOverlays(anime, dongleRegular)
+            // The anime flow's server overlays: the "Checking servers" trap and
+            // the "couldn't reach" notice. The prompt and the picker are the
+            // card's since v830 (MovieAnimeCard), as on the TV page.
+            AnimeServerOverlays(anime, dongleRegular, serverChoiceInCard = true)
 
             // The trailer could not be loaded -- see TrailerFailedNotice.
             TrailerFailedNotice(trailer, dongleRegular)
@@ -506,5 +533,16 @@ fun MovieDetailsScreen(
         },
         peek = peek,
         modifier = Modifier.detailsBackdropBlur { search.isOpen },
+        // Behind the anime server card the page blurs (API 31+; older boxes
+        // get the card's scrim), refuses focus while the card snaps or
+        // changes step (only its pressed button may take it -- see
+        // EpisodeSnapState.pageLanding), and swallows keys while the card
+        // turns to dust. The card itself stays sharp.
+        pageModifier = if (isAnime) {
+            Modifier
+                .detailsBackdropBlur { movieAnimeCardOpen(anime, animeSnap) }
+                .blockFocusWhileSnapping(animeSnap)
+                .onPreviewKeyEvent { animeSnap.phase == EpisodeSnapState.Phase.Snapping }
+        } else Modifier,
     )
 }   // ← MovieDetailsScreen closes here

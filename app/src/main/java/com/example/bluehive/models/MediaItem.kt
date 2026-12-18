@@ -89,6 +89,25 @@ data class MediaItem(
     @SerializedName("new_detail")
     val newDetail: String? = null,
 
+    // The New Episodes row's own tags (2026-12-16), TV only, /api/new-content only:
+    // "new_episode" | "new_season" | "new_show", the latest aired episode's season,
+    // number and air date (YYYY-MM-DD), and whether TMDB calls it the season finale.
+    // Null from servers before that day: the row then shows NEW / NEW SEASON as before.
+    @SerializedName("new_kind")
+    val newKind: String? = null,
+    @SerializedName("new_season")
+    val newSeason: Int? = null,
+    @SerializedName("new_episode")
+    val newEpisode: Int? = null,
+    @SerializedName("new_air_date")
+    val newAirDate: String? = null,
+    @SerializedName("new_finale")
+    val newFinale: Boolean? = null,
+    // Every episode of that season came out on one day (Netflix-style drop): the row
+    // says NEW SEASON / NEW SHOW, never FINALE (server 2026-12-16 round 2).
+    @SerializedName("new_whole_season")
+    val newWholeSeason: Boolean? = null,
+
     // Wide cards (Themed Content, 2026-11-28): the title's best ENGLISH backdrop
     // (it carries the title on the art), full w780 URL. Null when TMDB has none
     // or the server has not looked it up yet: the card then draws backdropUrl

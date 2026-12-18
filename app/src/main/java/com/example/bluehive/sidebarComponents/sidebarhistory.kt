@@ -828,6 +828,11 @@ fun HistoryScreen(profileId: Int = -1, refreshTrigger: Int = 0) {
     val coroutineScope = rememberCoroutineScope()
     var isNavigating by remember { mutableStateOf(false) }
     var lastFocusedIndex by remember { mutableIntStateOf(0) }
+    // Back from the list asks Close Page / Top of Page (owner, v799). The
+    // focus targets live deeper in the page; they hand themselves up here.
+    var showLeave by remember { mutableStateOf(false) }
+    val leaveTop = remember { arrayOfNulls<() -> Unit>(1) }
+    val leaveStay = remember { arrayOfNulls<() -> Unit>(1) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -995,6 +1000,7 @@ fun HistoryScreen(profileId: Int = -1, refreshTrigger: Int = 0) {
             val tvSeriesFocus  = remember { FocusRequester() }
             val sortDropdownFocus = remember { FocusRequester() }
             val filterDropdownFocus = remember { FocusRequester() }
+            leaveTop[0] = { filterDropdownFocus.requestFocus() }
 
             var selectedFilter by remember { mutableStateOf("all") }
             var suppressNextHover by remember { mutableStateOf(false) }
@@ -1072,7 +1078,7 @@ fun HistoryScreen(profileId: Int = -1, refreshTrigger: Int = 0) {
                     .graphicsLayer { alpha = if (isAnyDropdownExpanded) 0.1f else 1f }
                     .onPreviewKeyEvent { event ->
                         if (event.type == KeyEventType.KeyDown && event.key == Key.Back) {
-                            filterDropdownFocus.requestFocus()
+                            showLeave = true
                             true
                         } else false
                     },
@@ -1080,6 +1086,7 @@ fun HistoryScreen(profileId: Int = -1, refreshTrigger: Int = 0) {
                 val rowFocusRequesters = remember(filteredItems.size) {
                     List(filteredItems.size) { FocusRequester() }
                 }
+                leaveStay[0] = { rowFocusRequesters.getOrNull(lastFocusedIndex)?.requestFocus() }
 
                 LaunchedEffect(Unit) {
                     kotlinx.coroutines.android.awaitFrame()
@@ -1331,6 +1338,7 @@ fun HistoryScreen(profileId: Int = -1, refreshTrigger: Int = 0) {
                 // ── Empty filter result overlay ──────────────────────────────
                 if (filteredItems.isEmpty() && historyItems.isNotEmpty()) {
                     val emptyFilterFocus = remember { FocusRequester() }
+                    leaveStay[0] = { emptyFilterFocus.requestFocus() }
 
                     LaunchedEffect(selectedGenre, selectedFilter) {
                         kotlinx.coroutines.android.awaitFrame()
@@ -1345,9 +1353,10 @@ fun HistoryScreen(profileId: Int = -1, refreshTrigger: Int = 0) {
                             .align(Alignment.TopCenter)
                             .offset(x = 35.dp, y = 0.dp)
                             .onPreviewKeyEvent { event ->
-                                if (event.type == KeyEventType.KeyDown &&
-                                    (event.key == Key.DirectionUp || event.key == Key.Back)
-                                ) {
+                                if (event.type == KeyEventType.KeyDown && event.key == Key.Back) {
+                                    showLeave = true
+                                    true
+                                } else if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) {
                                     filterDropdownFocus.requestFocus()
                                     true
                                 } else false
@@ -1697,6 +1706,15 @@ fun HistoryScreen(profileId: Int = -1, refreshTrigger: Int = 0) {
                     durationMillis        = 110,
                     bounceBackDelayMillis = 200,
                 ),
+            )
+        }
+
+        // ── Back from the list: Close Page / Top of Page (owner, v799) ───────
+        if (showLeave) {
+            com.example.bluehive.utilities.LeavePageOverlay(
+                pageName = "Watch History",
+                onTop    = { showLeave = false; leaveTop[0]?.invoke() },
+                onStay   = { showLeave = false; leaveStay[0]?.invoke() },
             )
         }
     }

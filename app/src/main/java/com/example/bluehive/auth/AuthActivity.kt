@@ -76,6 +76,21 @@ class AuthActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // ── Back from the TV launcher (v816, 2026-12-17) ──────────────────────
+        // Home pressed, then BlueHive opened again: the app was still running,
+        // but the profile picker starts Home with CLEAR_TASK, so Home is the
+        // task's root and the launcher's MAIN intent no longer matches it.
+        // Android then put a NEW AuthActivity on top, which ran Loading and the
+        // profile picker again -- it looked like Home had killed the app.
+        // When a live home screen sits under us, just step aside and show it.
+        // A cold start (process gone, alive == 0) still runs the full start-up.
+        if (!isTaskRoot && intent?.action == Intent.ACTION_MAIN &&
+            com.example.bluehive.HomeScreenCompose.alive > 0) {
+            Log.i("AuthActivity", "launcher return to a running app -- showing the screen it left")
+            finish()
+            return
+        }
+
         // ── Host entitlement assertion ────────────────────────────────────────
         // A host app that launched us may have attached a signed statement of its
         // account's standing. Relay it and forget it.

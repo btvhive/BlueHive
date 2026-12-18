@@ -50,7 +50,7 @@ internal fun ThemeShelf(
             focused = headerFocused,
             requester = row.headRequester,
             onKey = onHeaderKey,
-            modifier = Modifier.offset(x = ROWS_TITLE_X - 6.dp, y = headerY - 3.dp),
+            modifier = Modifier.offset(x = ROW_TITLE_X - 6.dp, y = headerY - 3.dp),
         )
         // The lower body pieces, behind the cards.
         Image(painterResource(R.drawable.left_lower_body), null, contentScale = ContentScale.FillBounds,

@@ -221,7 +221,8 @@ internal fun FavoriteCard(
                                     BlueHiveApplication.playHoverSound()
                                 }
                                 // An edge, or Down on the last row: nothing, no sound
-                                GridTarget.Stay -> Unit
+                                // (Down on the last row bumps the scroll bar, v820)
+                                GridTarget.Stay -> if (move == GridKey.Down) data.scrollBump++
                             }
                             true
                         }

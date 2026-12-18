@@ -14,7 +14,7 @@ class QualityRulesTest {
     private val mbps = 1_000_000L
 
     // ── ceiling ────────────────────────────────────────────────────────────
-    @Test fun `a 4K display mode allows 4K`() = assertEquals(2160, QualityRules.ceiling(2160))
+    @Test fun `a 4K display mode still caps at 1080p (v798)`() = assertEquals(1080, QualityRules.ceiling(2160))
     @Test fun `a 1080p display stays at 1080p`() = assertEquals(1080, QualityRules.ceiling(1080))
     @Test fun `a 720p display still caps at 1080p, not lower`() = assertEquals(1080, QualityRules.ceiling(720))
 

@@ -91,12 +91,14 @@ object QualityRules {
     val TYPICAL = listOf(Rung(2160, 16_000_000), Rung(1080, 5_500_000), Rung(720, 2_800_000), Rung(480, 1_200_000))
 
     /**
-     * The highest rung worth playing on this TV: 4K when its display is in a
-     * 4K mode, else 1080p. The Fire TV Stick 4K draws its menus at 1080p but
-     * outputs 3840x2160, and the video layer is shown at the output size --
-     * so the APP size is the wrong thing to ask.
+     * The highest rung worth playing: 1080p on every TV (owner, v798, 2026-12-10).
+     * VidNest's 4K looked no better than its 1080p, so 4K only cost people
+     * bandwidth (Beta's ladder: 2160p 16 Mbps against 1080p 5.5). Until v797 a
+     * TV whose display was in a 4K mode got 4K; [displayModeHeight] is kept so
+     * that is a one-line change back.
      */
-    fun ceiling(displayModeHeight: Int): Int = if (displayModeHeight >= UHD) UHD else HD
+    @Suppress("UNUSED_PARAMETER")
+    fun ceiling(displayModeHeight: Int): Int = HD
 
     /** Distinct heights, highest first; a repeated height keeps its highest bitrate. */
     fun ladder(rungs: List<Rung>): List<Rung> =

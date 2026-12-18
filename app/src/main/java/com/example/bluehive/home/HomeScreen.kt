@@ -333,7 +333,21 @@ internal fun HomeScreen(
         // here except passing the two context values below.
         CloseApplicationHandler(
             isSidebarOpen = sidebar.isSidebarFocused,
-            onOpenSidebar = { sidebar.openSidebar(sidebar.lastFocusedTarget) },
+            // SYNCHRONOUS, like onGoToTop and onRestoreRowFocus below (v826).
+            // From the "Where would you like to go?" box, Open Sidebar used to
+            // leave focus to the one-frame-later request in HomeFocusMap. The box
+            // went first, taking the focused button with it; with nothing
+            // focused, Android cleared and re-gave this screen focus, and Compose
+            // picked a spot itself -- after some trips to the Media Catalog that
+            // was the title card, and the sidebar never opened (.225, v825,
+            // 2026-12-17; LEFT from the card always worked, it never has a gap).
+            // Now focus steps from the button straight to the sidebar, which can
+            // take it at once because its canFocus is read live (HomeSidebar).
+            // The effect's own request a frame later is then a no-op.
+            onOpenSidebar = {
+                sidebar.openSidebar(sidebar.lastFocusedTarget)
+                runCatching { focusMap.sidebarFocusRequester.requestFocus() }
+            },
             // From a title card, back asks instead of assuming. The guard is the
             // container-focus flag, so it covers every shelf of every tab and
             // nothing else on the screen.

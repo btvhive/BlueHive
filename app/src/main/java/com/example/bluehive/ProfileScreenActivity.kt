@@ -802,6 +802,7 @@ fun ProfileScreen(
             val newId        = data.getIntExtra(EXTRA_NEW_PROFILE_ID, -1)
             val newName      = data.getStringExtra(EXTRA_NEW_PROFILE_NAME) ?: ""
             val newAvatarRes = data.getStringExtra(EXTRA_NEW_AVATAR_RES_NAME) ?: ""
+            val newType      = data.getStringExtra(EXTRA_NEW_PROFILE_TYPE) ?: "standard"
             if (newId != -1 && newName.isNotEmpty()) {
                 // THE SEAT COMES WITH IT. The card is patched in from the
                 // creation screen's result rather than fetched, and that result
@@ -818,6 +819,7 @@ fun ProfileScreen(
                         avatar_url           = newAvatarRes,
                         slot                 = profiles.size + 1,
                         has_pin              = false,
+                        profile_type         = newType,
                         created_by_device_id = null,
                         last_login_at        = "",
                         created_at           = "",
@@ -2080,6 +2082,11 @@ fun ProfileCard(
                 label         = "profileCardTint",
             )
 
+            // Kids profiles: white frame + K I D S tab (KidsProfileFrame.kt),
+            // in place of the grey edge below and drawn OVER the avatar (after
+            // it, further down), with the tab inside the card's top-right.
+            val kids = profile.isKids()
+
             Box(
                 modifier = Modifier
                     .size(PROFILE_CARD_SIZE)
@@ -2089,7 +2096,7 @@ fun ProfileCard(
                         alpha  = avatarAlpha
                     }
                     .then(
-                        if (!isFocused) Modifier.border(
+                        if (!isFocused && !kids) Modifier.border(
                             width = PROFILE_CARD_EDGE_WIDTH,
                             color = Color(0xB9555566),
                             shape = RoundedCornerShape(PROFILE_CARD_CORNER),
@@ -2140,6 +2147,17 @@ fun ProfileCard(
                     focused  = isFocused,
                     side     = PROFILE_SEAT_TRIANGLE_SIZE,
                     modifier = Modifier.align(Alignment.TopStart),
+                )
+            }
+
+            if (kids) {
+                KidsProfileFrame(
+                    focused  = isFocused,
+                    cardSize = PROFILE_CARD_SIZE,
+                    corner   = PROFILE_CARD_CORNER,
+                    scale    = scale,
+                    tabScale = 0.85f,
+                    inside   = true,
                 )
             }
         }

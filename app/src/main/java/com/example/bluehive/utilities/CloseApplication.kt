@@ -154,6 +154,12 @@ fun CloseApplicationHandler(
                 // Case 1: back while overlay is visible → cancel / dismiss
                 com.example.bluehive.BlueHiveApplication.playBackOutSound()
                 showConfirm = false
+                // On the home screen this box only ever comes from the open
+                // sidebar (case 3), so hand focus straight back to it before the
+                // box goes. Left to Compose, the gap could land on a title card
+                // and the sidebar shut (v826, the same gap as Open Sidebar's).
+                // Screens without a sidebar pass null: nothing changes there.
+                onOpenSidebar?.invoke()
             }
             showRowChoice -> {
                 // Case 2: back while the choice overlay is up means "neither" --
@@ -229,6 +235,8 @@ fun CloseApplicationHandler(
             onCancel    = {
                 // Dismiss overlay — no API calls, stream continues untouched.
                 showConfirm = false
+                // Back to the sidebar it came from, as in case 1 above.
+                onOpenSidebar?.invoke()
             },
         )
     }

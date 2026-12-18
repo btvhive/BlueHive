@@ -101,6 +101,10 @@ const val EXTRA_NEW_PROFILE_NAME = "new_profile_name"
 /** Extra key: the drawable resource name used as avatar, e.g. "avatar2" (String). */
 const val EXTRA_NEW_AVATAR_RES_NAME = "new_avatar_res_name"
 
+/** Extra key: the new profile's type, "standard" or "kids" (String). The picker
+ *  draws a kids card differently, so the locally added card needs it too. */
+const val EXTRA_NEW_PROFILE_TYPE = "new_profile_type"
+
 // ── Transition config ─────────────────────────────────────────────────────────
 
 private const val ENTRY_DELAY_MS        = 700L
@@ -799,6 +803,8 @@ fun ProfileCreationScreen() {
                     putExtra(EXTRA_NEW_PROFILE_ID,       created.id)
                     putExtra(EXTRA_NEW_PROFILE_NAME,     created.display_name)
                     putExtra(EXTRA_NEW_AVATAR_RES_NAME,  created.avatar_url ?: "")
+                    // As the SERVER stored it, not as the switch was set.
+                    putExtra(EXTRA_NEW_PROFILE_TYPE,     created.profile_type ?: "standard")
                 }
                 activity.setResult(Activity.RESULT_OK, resultIntent)
                 activity.finish()

@@ -42,7 +42,8 @@ internal fun BoxScope.HomeSidebar(
     // ====================================================================================> SIDEBAR HERE
     HomeScreenSidebarCompose(
         focusRequester   = focusMap.sidebarFocusRequester,
-        canFocus         = sidebar.sidebarCanFocus,
+        // A lambda, read live like the parking node's (HomeScreen): see onOpenSidebar there.
+        canFocus         = { sidebar.sidebarCanFocus },
         profileAvatarRes = profileAvatarRes,
         profileName      = profileName,
         onFocusChanged = { focused ->
