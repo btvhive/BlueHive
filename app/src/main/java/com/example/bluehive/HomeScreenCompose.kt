@@ -59,6 +59,7 @@ class HomeScreenCompose : ComponentActivity() {
         // after killing the process, when the picker never ran.
         if (profileId > 0) {
             ActiveProfile.id = profileId
+            ActiveProfile.kids = intent.getBooleanExtra("PROFILE_KIDS", false)
             // Same for the profile's interface sounds (SoundPrefs).
             SoundPrefs.activate(this, profileId, profileName)
         }

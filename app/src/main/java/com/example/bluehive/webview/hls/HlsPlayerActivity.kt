@@ -2149,6 +2149,26 @@ class HlsPlayerActivity : SubtitlePlayerActivity() {
                 return true
             }
 
+            // ── Remote's own ⏯ / ▶ / ⏸ keys → act on the player directly ────
+            // Left to PlayerView these only worked while the control bar was up:
+            // with it hidden, focus sits outside PlayerView, so the key never
+            // reached it. Act on the way DOWN, swallow the UP. Matches
+            // MiruroPlayerActivity.
+            val isPlayPause = event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+            val isPlay = event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY
+            val isPause = event.keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE
+            if (isPlayPause || isPlay || isPause) {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    when {
+                        isPlayPause -> ExoPlayerConfig.togglePlayPause(p)
+                        isPlay -> p.play()
+                        else -> p.pause()
+                    }
+                    Log.d(TAG, "⏯ media key ${event.keyCode} → playWhenReady=${p.playWhenReady}")
+                }
+                return true
+            }
+
             // ── Centre / OK → play-pause on the FIRST press ──────────────────
             // A bare PlayerView treats the first centre press as "raise the
             // controls", so pausing needed a direction press first, then OK. We

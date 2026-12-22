@@ -575,8 +575,8 @@ class ProfileScreenActivity : ComponentActivity() {
 
         setContent {
             ProfileScreen(
-                onProfileSelected = { profileId, displayName, avatarResId ->
-                    goHome(profileId, displayName, avatarResId)
+                onProfileSelected = { profileId, displayName, avatarResId, kids ->
+                    goHome(profileId, displayName, avatarResId, kids)
                 },
                 onCreateProfile = { launcher ->
                     android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
@@ -597,12 +597,14 @@ class ProfileScreenActivity : ComponentActivity() {
         // The picker is on screen, so nobody is on a profile. The next heartbeat
         // tells the server, for other TVs' lockout lists.
         ActiveProfile.id = null
+        ActiveProfile.kids = false
     }
 
-    private fun goHome(profileId: Int, displayName: String, avatarResId: Int) {
-        Log.d(TAG, "Profile selected → id=$profileId name=$displayName")
+    private fun goHome(profileId: Int, displayName: String, avatarResId: Int, kids: Boolean) {
+        Log.d(TAG, "Profile selected → id=$profileId name=$displayName kids=$kids")
         // Before the select call, so no request built after it still says "none".
         ActiveProfile.id = profileId
+        ActiveProfile.kids = kids
         // This profile's interface sounds, from the copy on this TV -- at once,
         // so the very next click already obeys them.
         SoundPrefs.activate(this, profileId, displayName)
@@ -629,6 +631,7 @@ class ProfileScreenActivity : ComponentActivity() {
                 putExtra("PROFILE_ID",        profileId)
                 putExtra("PROFILE_NAME",      displayName)
                 putExtra("PROFILE_AVATAR_ID", avatarResId)
+                putExtra("PROFILE_KIDS",      kids)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             }
         )
@@ -642,7 +645,7 @@ class ProfileScreenActivity : ComponentActivity() {
 
 @Composable
 fun ProfileScreen(
-    onProfileSelected: (profileId: Int, displayName: String, avatarResId: Int) -> Unit,
+    onProfileSelected: (profileId: Int, displayName: String, avatarResId: Int, kids: Boolean) -> Unit,
     onCreateProfile:   (androidx.activity.result.ActivityResultLauncher<Intent>) -> Unit,
     onManageProfiles:  (androidx.activity.result.ActivityResultLauncher<Intent>) -> Unit = {},
 ) {
@@ -1205,7 +1208,7 @@ fun ProfileScreen(
                         onClick        = {
                             enteringProfileName = profile.display_name
                             onProfileSelected(
-                                profile.id, profile.display_name, avatarResId,
+                                profile.id, profile.display_name, avatarResId, profile.isKids(),
                             )
                         },
                         onFocusGained  = {
@@ -1432,7 +1435,7 @@ fun ProfileScreen(
                                                     onClick        = {
                                                         enteringProfileName = profile.display_name
                                                         onProfileSelected(
-                                                            profile.id, profile.display_name, avatarResId,
+                                                            profile.id, profile.display_name, avatarResId, profile.isKids(),
                                                         )
                                                     },
                                                     onFocusGained  = {

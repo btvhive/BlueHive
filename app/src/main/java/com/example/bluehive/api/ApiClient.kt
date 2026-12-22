@@ -101,6 +101,11 @@ object ApiClient {
             val req = chain.request().newBuilder()
             val key = BuildConfig.API_KEY
             if (key.isNotBlank()) req.addHeader("X-API-Key", key)
+            // Kids mode (2026-12-19): the server keeps a kids profile's lists
+            // kid-friendly by this header (browse, trending, provider groups,
+            // trailers, More like this). No profile = no header = every title,
+            // as before; search is never filtered.
+            ActiveProfile.id?.takeIf { it > 0 }?.let { req.header("X-Profile-Id", it.toString()) }
             // A LIVE_TEST build's catalog browsing goes to the test movie server
             // (decades + Lowest Rated, 2026-11-23). browseMedia is on THIS client,
             // not bluehiveHttpClient, so the header has to be added here too --

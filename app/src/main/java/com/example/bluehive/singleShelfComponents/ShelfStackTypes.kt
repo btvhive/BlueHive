@@ -36,6 +36,9 @@ enum class ContentShelf {
     ANIME_SERIES,
     ANIME_MOVIES,
     ANIME_NEW_SEASON,
+    // Kids profiles only (2026-12-19): the FIRST row of their Movies and TV
+    // Shows tabs -- ShelfStack puts it there; everyone else never gets it.
+    CARTOONS,
 }
 
 

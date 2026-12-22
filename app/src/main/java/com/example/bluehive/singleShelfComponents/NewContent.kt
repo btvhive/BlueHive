@@ -32,7 +32,9 @@ object NewContent {
      *  row's tags (owner 2026-12-16: the same design everywhere). */
     private val newItems = mutableStateMapOf<String, MediaItem>()
 
-    private data class Entry(val day: LocalDate, val items: List<MediaItem>)
+    /** [kids]: the server answers a kids profile with kid-friendly titles only,
+     *  so a cached list is good only for the same kind of profile. */
+    private data class Entry(val day: LocalDate, val kids: Boolean, val items: List<MediaItem>)
     private val cache = HashMap<String, Entry>()
 
     /** Which keys each list filled, so a day's refresh clears only its own. */
@@ -60,7 +62,8 @@ object NewContent {
 
     private suspend fun items(type: String): List<MediaItem>? {
         val today = LocalDate.now()
-        cache[type]?.takeIf { it.day == today }?.let { return it.items }
+        val kids = com.example.bluehive.auth.ActiveProfile.kids
+        cache[type]?.takeIf { it.day == today && it.kids == kids }?.let { return it.items }
         val got = try {
             ApiClient.bluehiveApi.getNewContent(type).items
         } catch (e: Exception) {
@@ -68,7 +71,7 @@ object NewContent {
             return null                            // not cached: tried again on the next load
         }
         val shown = eligible(got, today)
-        cache[type] = Entry(today, shown)
+        cache[type] = Entry(today, kids, shown)
         val keyType = if (type == "anime") "tv" else type
         owned[type]?.forEach { tabs.remove(it); newItems.remove(it) }
         val keys = shown.map { key(keyType, it.tmdbId) }

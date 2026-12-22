@@ -528,6 +528,8 @@ fun HomeScreenTrendingCompose(
         items = if (!prefetched.isNullOrEmpty()) {
             android.util.Log.d("TrendingCompose", "⚡ Using ${prefetched.size} prefetched trending items")
             prefetched
+        } else if (com.example.bluehive.auth.ActiveProfile.kids) {
+            repo.getKidsBanner(limit = 40)
         } else {
             repo.getTrending(trendType = trendType, limit = 40)
         }

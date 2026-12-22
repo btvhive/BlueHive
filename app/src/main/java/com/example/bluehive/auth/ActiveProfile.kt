@@ -18,6 +18,12 @@ package com.example.bluehive.auth
 object ActiveProfile {
     @Volatile var id: Int? = null
 
+    /** The selected profile is a kids profile (profile_type "kids"). Kids mode
+     *  (2026-12-19): the server filters the catalogue by the X-Profile-Id it is
+     *  sent; the app reads this only for the rows it builds itself (Cartoons,
+     *  the Trending banner) and to keep standard-profile caches away. */
+    @Volatile var kids: Boolean = false
+
     /** The header value: the profile id, or "none" when no profile is active. */
     fun headerValue(): String = id?.takeIf { it > 0 }?.toString() ?: "none"
 }

@@ -152,6 +152,23 @@ class MediaRecyclerViewData {
 
 
 
+    /** Cartoons (kids mode, 2026-12-19): popular Animation titles, anime left out. */
+    suspend fun loadCartoons(mediaType: String, page: Int, pageSize: Int = DEFAULT_PAGE_SIZE): MediaBrowseResponse =
+        withContext(Dispatchers.IO) {
+            try {
+                api.browseMedia(
+                    mediaType = mediaType, limit = pageSize, offset = page * pageSize,
+                    sortBy = "popularity", genreName = "Animation", excludeAnime = true,
+                )
+            } catch (e: Exception) {
+                Log.e(TAG, "❌ Error loading cartoons ($mediaType): ${e.message}", e)
+                MediaBrowseResponse(
+                    groupSlug = null, groupName = null, mediaType = mediaType, totalCount = 0,
+                    count = 0, limit = pageSize, offset = page * pageSize, items = emptyList(),
+                )
+            }
+        }
+
     // =================================================================================================> Movies
     suspend fun loadPopularMovies(
         page: Int,

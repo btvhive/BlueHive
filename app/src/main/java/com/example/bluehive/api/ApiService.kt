@@ -56,7 +56,10 @@ interface ApiService {
         @Query("sort_by")           sortBy:           String,
         @Query("watch_provider")    watchProvider:    Int?     = null,
         @Query("original_language") originalLanguage: String?  = null,
-        @Query("released_after")    releasedAfter:    String?  = null
+        @Query("released_after")    releasedAfter:    String?  = null,
+        // Kids mode's Cartoons row (2026-12-19): genre by name, anime left out.
+        @Query("genre_name")        genreName:        String?  = null,
+        @Query("exclude_anime")     excludeAnime:     Boolean? = null
     ): MediaBrowseResponse
 
     @GET("/api/provider-groups/{groupSlug}/media")

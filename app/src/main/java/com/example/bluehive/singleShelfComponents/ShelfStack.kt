@@ -1,5 +1,6 @@
 package com.example.bluehive.singleShelfComponents
 
+import com.example.bluehive.auth.ActiveProfile
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.animation.core.Spring
@@ -330,7 +331,8 @@ fun ShelfStack(
     scrollToShelf: Int? = null,
     onScrollToShelfHandled: () -> Unit = {},
 ) {
-    val shelves = remember(mediaType) {
+    val kids = ActiveProfile.kids
+    val shelves = remember(mediaType, kids) {
         when (mediaType) {
             MediaType.ANIME -> listOf(
                 ContentShelf.ANIME_NEW_SEASON,
@@ -342,7 +344,15 @@ fun ShelfStack(
                         it != ContentShelf.ANIME_MOVIES &&
                         it != ContentShelf.ANIME_NEW_SEASON &&
                         // Top Rated lives inside What's Popular now (one and one).
-                        it != ContentShelf.TOP_RATED
+                        it != ContentShelf.TOP_RATED &&
+                        it != ContentShelf.CARTOONS
+            }.let {
+                if (!kids) it
+                // Kids: Cartoons first; no New Episodes row on TV Shows (owner,
+                // 2026-12-19). The Movies tab keeps New Releases.
+                else listOf(ContentShelf.CARTOONS) + it.filter { s ->
+                    !(mediaType == MediaType.TV_SHOWS && s == ContentShelf.NEW_RELEASES)
+                }
             }
         }
     }

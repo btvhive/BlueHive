@@ -47,6 +47,8 @@ class ShelfRepository(
         Log.d(TAG, "📡 Loading: $mediaType / $shelf / page $page")
 
         if (mediaType != MediaType.ANIME) when (shelf) {
+            ContentShelf.CARTOONS -> return@withContext repo.loadCartoons(
+                if (mediaType == MediaType.TV_SHOWS) "tv" else "movie", page, pageSize)
             ContentShelf.NEW_RELEASES -> return@withContext loadNewReleasesPage(mediaType, page, pageSize, profileId)
             ContentShelf.FRESH_PICKS  -> return@withContext loadFreshPicksPage(mediaType, page, pageSize, profileId)
             ContentShelf.POPULAR      -> return@withContext loadPopularMixPage(mediaType, null, page, pageSize, profileId)
@@ -171,7 +173,8 @@ class ShelfRepository(
             ContentShelf.PEACOCK     -> repo.loadPeacockMovies(page, pageSize)
             ContentShelf.ANIME_SERIES,
             ContentShelf.ANIME_MOVIES,
-            ContentShelf.ANIME_NEW_SEASON -> MediaBrowseResponse(
+            ContentShelf.ANIME_NEW_SEASON,
+            ContentShelf.CARTOONS -> MediaBrowseResponse(
                 groupSlug = null, groupName = null, mediaType = "movie",
                 totalCount = 0, count = 0, limit = pageSize,
                 offset = page * pageSize, items = emptyList()
@@ -202,7 +205,8 @@ class ShelfRepository(
             ContentShelf.PEACOCK     -> repo.loadPeacockTVShows(page, pageSize)
             ContentShelf.ANIME_SERIES,
             ContentShelf.ANIME_MOVIES,
-            ContentShelf.ANIME_NEW_SEASON -> MediaBrowseResponse(
+            ContentShelf.ANIME_NEW_SEASON,
+            ContentShelf.CARTOONS -> MediaBrowseResponse(
                 groupSlug = null, groupName = null, mediaType = "tv",
                 totalCount = 0, count = 0, limit = pageSize,
                 offset = page * pageSize, items = emptyList()
@@ -274,6 +278,7 @@ class ShelfRepository(
             return if (mediaType == MediaType.TV_SHOWS) "New Episodes" else "New Releases"
         }
         if (shelf == ContentShelf.FRESH_PICKS) return "Fresh Picks"
+        if (shelf == ContentShelf.CARTOONS) return "Cartoons"
         // Special cases where title differs by media type
         if (shelf == ContentShelf.POPULAR) {
             return when (mediaType) {

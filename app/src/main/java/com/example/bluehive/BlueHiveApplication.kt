@@ -554,6 +554,8 @@ class BlueHiveApplication : Application(), ImageLoaderFactory {
 
     /** Trending is profile-agnostic — TTL is the only gate. One-shot. */
     fun consumeTrendingPrefetch(): List<com.example.bluehive.api.TrendingItem>? {
+        // Kids mode: the splash fetched these with no profile, i.e. EVERY title.
+        if (com.example.bluehive.auth.ActiveProfile.kids) return null
         val p = freshHomePrefetchOrNull() ?: return null
         val v = p.trending
         p.trending = null
@@ -562,6 +564,7 @@ class BlueHiveApplication : Application(), ImageLoaderFactory {
 
     /** Trailers are profile-agnostic — TTL is the only gate. One-shot. */
     fun consumeTrailersPrefetch(): List<com.example.bluehive.models.LatestTrailer>? {
+        if (com.example.bluehive.auth.ActiveProfile.kids) return null   // fetched with no profile
         val p = freshHomePrefetchOrNull() ?: return null
         val v = p.trailers
         p.trailers = null
@@ -591,6 +594,7 @@ class BlueHiveApplication : Application(), ImageLoaderFactory {
 
     /** Movies "popular" shelf page 1 — profile-agnostic (popular is the same for all). One-shot. */
     fun consumeMoviesPopularPrefetch(): com.example.bluehive.models.MediaBrowseResponse? {
+        if (com.example.bluehive.auth.ActiveProfile.kids) return null   // fetched with no profile
         val p = freshHomePrefetchOrNull() ?: return null
         val v = p.moviesPopular
         p.moviesPopular = null
@@ -599,6 +603,7 @@ class BlueHiveApplication : Application(), ImageLoaderFactory {
 
     /** Netflix movies row — personalized, so must match the active profile. One-shot. */
     fun consumeNetflixMoviesPrefetch(profileId: Int): com.example.bluehive.models.MediaBrowseResponse? {
+        if (com.example.bluehive.auth.ActiveProfile.kids) return null   // fetched with no profile
         val p = freshHomePrefetchOrNull() ?: return null
         if (p.profileId != profileId) return null   // wrong profile → live fetch
         val v = p.netflixMovies
@@ -608,6 +613,7 @@ class BlueHiveApplication : Application(), ImageLoaderFactory {
 
     /** Netflix TV row — personalized, so must match the active profile. One-shot. */
     fun consumeNetflixTvShowsPrefetch(profileId: Int): com.example.bluehive.models.MediaBrowseResponse? {
+        if (com.example.bluehive.auth.ActiveProfile.kids) return null   // fetched with no profile
         val p = freshHomePrefetchOrNull() ?: return null
         if (p.profileId != profileId) return null   // wrong profile → live fetch
         val v = p.netflixTvShows
